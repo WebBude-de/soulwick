@@ -23,6 +23,8 @@ Eingang für Ideen, damit nichts im Chat verloren geht. Eine Zeile pro Idee: **T
 - **Knochenkönig II mit Fernkampf-Druck** – kostet den Bogen in Raum 75 kaum Schaden; `BossPressure` wie beim Glutgolem (22.10.2026, D-210).
 - **Gold im späten Run** – Mensch 840 Gold in Raum 63, mehr Shop-Käufe als geplant; eigene Meta-Ökonomie-Runde mit KE9 (22.10.2026, D-210).
 
+- **Übersprungene Major-Updates** – GitHub Actions `checkout` v5→v7, `setup-java` v5→v6, `upload-artifact` v4→v7, `download-artifact` v4→v8, `cache` v4→v6 (Upload und Download nur gemeinsam); Debian `bookworm` → `trixie` in der Godot-Stufe des Dockerfile; Godot 4.8 erst als stable (heute RC, ändert Hashes, Vorlagen und NDK) (30.11.2026, Abhängigkeits-Update).
+
 ## In Ausarbeitung
 
 
