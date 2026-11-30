@@ -1,6 +1,6 @@
 class_name TrialContent
 extends SpecialContent
-## Trial room (new special room type, D-102, KONZEPT_RAEUME §6.1): entrance -> direct, always safe
+## Trial room (new special room type, D-102, D-112): entrance -> direct, always safe
 ## way to the exit -> a parcours branching off with a chest at its end (TrialLayout, trial_room.tscn).
 ## The kind of trial (gauntlet, light run, crumbling floor) is rolled with the dungeon RNG,
 ## its course fills the parcours. Mistakes cost damage (half a heart), never the run; whoever
@@ -27,13 +27,15 @@ const LIGHT_RUN_VISION_RADIUS := 120.0
 ## Safe torches beside the direct way (light run) and their light radius.
 const SAFE_TORCH_TILES: Array[Vector2i] = [Vector2i(1, 8), Vector2i(3, 1), Vector2i(13, 0)]
 const SAFE_TORCH_RADIUS := 170.0
-## Short explanation lines for the first-time explanations and room banners, which UX2 builds
-## centrally (D-110); the trial room itself shows none.
-const INTRO_TEXT := "Der Weg zum Ausgang ist sicher. Lauf durch den Parcours zur Truhe – ohne Fehler gibt es zusätzlich einen Seelenkristall. Fehler kosten ½ Herz, nie den Run."
-const INTRO_GAUNTLET := "Stacheln, Flammen und Pendelklingen haben ihren eigenen Takt: warte die Lücke ab."
-const INTRO_LIGHT_RUN := "Die Fackeln erlöschen nacheinander. Bleib im Licht – im Dunkeln kostet es alle 2 s ½ Herz."
-## The crumbling floor has its own full text: a fall costs a heart there (A4 rule), not ½.
-const INTRO_CRUMBLE := "Der Weg zum Ausgang ist sicher. Der Boden des Parcours bricht kurz nach dem Betreten hinter dir weg – bleib in Bewegung und spring mit Dash über die Lücken. Ein Sturz kostet ein Herz, nie den Run; ohne Fehler gibt es zusätzlich einen Seelenkristall."
+## Explanation of a kind of trial for the first-time explanations and room banners, which UX2 builds
+## centrally (D-110); the trial room itself shows none. Translation keys (D-111); the crumbling
+## floor's text says a fall costs a heart there (A4 rule), not ½.
+const INTRO_KEY := &"ROOM_TRIAL_INTRO"
+const INTRO_KEYS := {
+	SpecialTable.TrialKind.GAUNTLET: &"ROOM_TRIAL_GAUNTLET_INTRO",
+	SpecialTable.TrialKind.LIGHT_RUN: &"ROOM_TRIAL_LIGHT_RUN_INTRO",
+	SpecialTable.TrialKind.CRUMBLE: &"ROOM_TRIAL_CRUMBLE_INTRO",
+}
 const CAPTION_COLOR := Color(1.0, 0.85, 0.5)
 const MISTAKE_COLOR := Color(1.0, 0.35, 0.3)
 const FLAWLESS_COLOR := Color(0.86, 0.74, 1.0)
@@ -52,7 +54,10 @@ var _choosing := false
 var _safe_lights := PackedVector2Array()
 
 
-func _on_setup() -> void:
+## Kind, course and props are built while the room is prepared (playtest 15.10.2026 #9): the parcours
+## and the chest stand there under the veil. Same dungeon RNG draws in the same order as before, only
+## at the room's preparation instead of its entry.
+func _on_prepare() -> void:
 	# Built in room coordinates: TrialLayout tiles map straight to local positions.
 	position = Vector2.ZERO
 	var table := SpecialTable.load_default()
@@ -73,6 +78,10 @@ func _on_setup() -> void:
 	mistake_made.connect(_on_mistake_made)
 	run_finished.connect(_on_run_finished)
 	chest_opened.connect(_on_chest_opened)
+
+
+## Entered: runs count from now on; the light run darkens the room.
+func _on_setup() -> void:
 	if kind == SpecialTable.TrialKind.LIGHT_RUN:
 		_make_room_dark()
 
@@ -86,6 +95,9 @@ func step(delta: float) -> void:
 	if course == null:
 		return
 	course.advance(delta)
+	# Prepared, not entered yet: the hazards keep their beat, nobody runs (#9).
+	if not is_set_up():
+		return
 	for id in _cooldowns.keys():
 		_cooldowns[id] = maxf(0.0, _cooldowns[id] - delta)
 	for player in get_players():
@@ -132,16 +144,14 @@ func is_chest_open() -> bool:
 	return _chest_open
 
 
-## Explanation line of a kind of trial (INTRO_TEXT plus the kind's own line), for UX2.
+## Translation key of the explanation of a kind of trial, for UX2.
+static func get_intro_key(trial_kind: int) -> StringName:
+	return INTRO_KEYS.get(trial_kind, INTRO_KEY)
+
+
+## Explanation of a kind of trial in the current language.
 static func get_intro_text(trial_kind: int) -> String:
-	match trial_kind:
-		SpecialTable.TrialKind.LIGHT_RUN:
-			return "%s %s" % [INTRO_TEXT, INTRO_LIGHT_RUN]
-		SpecialTable.TrialKind.GAUNTLET:
-			return "%s %s" % [INTRO_TEXT, INTRO_GAUNTLET]
-		SpecialTable.TrialKind.CRUMBLE:
-			return INTRO_CRUMBLE
-	return INTRO_TEXT
+	return Loc.t(get_intro_key(trial_kind))
 
 
 # --- Decisions ---
@@ -255,9 +265,12 @@ func _on_run_finished(player: Player, flawless: bool) -> void:
 func _on_chest_opened(player: Player) -> void:
 	if chest != null:
 		chest.open()
-	# The way back: the gate between the chest and the safe column opens.
+	# The way back: the gate between the chest and the safe column opens. Only its tiles are painted
+	# again (bug report 23.10.2026 #a831f005, "Die beiden rechts/links sehen hässlich aus"): setting
+	# wall_rects repainted the whole room and undid PassageSeam.join, so the room's rock ring came back
+	# on the next room's floor beside the passage (two flat rock squares, solid as well).
 	if room != null:
-		room.tiles.wall_rects = TrialLayout.get_wall_rects(true)
+		room.tiles.open_wall_tiles(TrialLayout.get_gate_tiles())
 	_offer_chest_upgrade(player)
 
 

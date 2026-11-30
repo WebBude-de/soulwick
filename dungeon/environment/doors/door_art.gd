@@ -1,11 +1,15 @@
 class_name DoorArt
 extends RefCounted
-## Door textures (ROADMAP_AUSBAU D1). Delivered files from art/environment/doors/ (names in
-## docs/design/sprites/SPRITES_V4.md §4, built by DoorStyle) win automatically; while a file is missing, a
+## Door textures (ROADMAP D1). Delivered files from art/environment/doors/ (names in
+## docs/design/sprites/delivered/SPRITES_V4.md §4, built by DoorStyle) win automatically; while a file is missing, a
 ## placeholder is painted here pixel by pixel in the HANDOUT palette. Everything is cached.
 ## Visual only: randomness here is a fixed hash, so every door of a style looks the same.
 ## Gates (M2, gates.json) are one neutral strip per kind (slab, bars), tinted by DoorView; the
 ## placeholder cave mouth is the biome's arch on a wider rock lintel.
+## Frames taller than the crown allows (DoorStyle.MAX_FRAME_RISE: the boss gate, the V9 soft arch) are
+## shown lowered: the delivered <name>_low.png, else the tall picture with rows taken out of it where
+## that leaves the least seam (lower_rows: empty rows on top, rows equal to their neighbours in the
+## posts), never scaled. Glow and inner shadow lose the same rows.
 
 ## Colour of the dark passage inside delivered frames (art/environment/doors/doors.json) and of the
 ## soft palette (cave_mouth_crypt_soft, the gates' space behind the slab and between the bars). Every
@@ -76,9 +80,38 @@ static func clear_cache() -> void:
 	_cache.clear()
 
 
+## Every door style a room of biome_id can show: its own gate in an arch or a cave mouth, plain or
+## in the soft palette, the arena's portcullis, and the boss gate.
+static func styles_of(biome_id: StringName) -> Array[DoorStyle]:
+	var styles: Array[DoorStyle] = [DoorStyle.for_door(biome_id, DoorStyle.KIND_BOSS)]
+	for cave: bool in [false, true]:
+		for soft: bool in [false, true]:
+			for arena: bool in [false, true]:
+				var style := DoorStyle.for_door(biome_id)
+				style.apply_room_look(cave, soft, arena)
+				styles.append(style)
+	return styles
+
+
+## The signs over the doors (special rooms, branches), built ahead.
+static func warm_symbols() -> void:
+	for symbol_id: StringName in DoorStyle.SYMBOLS + DoorStyle.BRANCH_SYMBOLS:
+		get_symbol(symbol_id)
+
+
 ## True when the delivered file for this style's frame exists.
 static func has_frame_file(style: DoorStyle) -> bool:
-	return _file_exists(_art_path(style.get_frame_path()))
+	return _file_exists(_art_path(style.get_shown_frame_path()))
+
+
+## Size of a delivered door file (art px), zero while it is missing. Cached.
+static func art_size(default_path: String) -> Vector2i:
+	var path := _art_path(default_path)
+	var key := "size_%s" % path
+	if not _cache.has(key):
+		var file := _load_file(path)
+		_cache[key] = Vector2i(file.get_size()) if file != null else Vector2i.ZERO
+	return _cache[key]
 
 
 static func has_leaf_file(style: DoorStyle) -> bool:
@@ -95,21 +128,171 @@ static func has_symbol_file(symbol_id: StringName) -> bool:
 	return sheet != null and index >= 0 and sheet.get_width() >= (index + 1) * SYMBOL_SIZE.x
 
 
-## Frame texture (arch 48x48, cave mouth 64x48, boss 64x56): delivered file or placeholder. A missing
-## soft crypt mouth falls back to the plain crypt mouth.
+## Frame texture (arch 48x48, cave mouth 64x48, boss gate and V9 soft arch 64x56, shown lowered to
+## 64x48): delivered file or placeholder. A missing soft crypt mouth falls back to the plain crypt mouth.
 static func get_frame(style: DoorStyle) -> Texture2D:
 	var key := "frame_%s" % style.get_key()
 	if not _cache.has(key):
-		var file := _load_file(_art_path(style.get_frame_path()))
+		var path := _art_path(style.get_shown_frame_path())
+		var file := _load_file(path)
 		if file == null and style.soft:
-			file = _load_file(_art_path(style.get_frame_path().replace(DoorStyle.SOFT_SUFFIX, "")))
-		var image := open_passage(file.get_image()) if file != null else paint_frame(style)
+			path = _art_path(style.get_shown_frame_path().replace(DoorStyle.SOFT_SUFFIX, ""))
+			file = _load_file(path)
+		# Styles that differ only in their gate (an arena's portcullis) share the frame of one file.
+		var shared := "frame_of_%s_%s_%s_%d" % [path, style.is_cave(), style.is_boss(), style.rise_cut] if file != null else ""
+		if shared != "" and _cache.has(shared):
+			var built: Array = _cache[shared]
+			_cache[key] = built[0]
+			_cache["frame_image_%s" % style.get_key()] = built[1]
+			_cache["cut_rows_%s" % style.get_key()] = built[2]
+			return _cache[key]
+		var image := open_passage(file.get_image()) if file != null else paint_frame(style.tall())
 		# Old mouths are a rock block with the arch in it: only the arch stays. The V9 soft mouths are
 		# the arch band alone already (transparent corners).
 		if style.is_cave() and not style.is_boss() and image.get_pixel(0, 0).a > 0.5:
 			image = arch_band(image, CAVE_ARCH_BAND)
+		if image.is_compressed():
+			image.decompress()
+		image.convert(Image.FORMAT_RGBA8)
+		if file != null and style.is_boss():
+			close_cut_top(image)
+		var rows: Array[int] = []
+		if style.rise_cut > 0:
+			rows = lower_rows(image, style.rise_cut)
+			image = without_rows(image, rows)
 		_cache[key] = ImageTexture.create_from_image(image)
+		_cache["frame_image_%s" % style.get_key()] = image
+		_cache["cut_rows_%s" % style.get_key()] = rows
+		if shared != "":
+			_cache[shared] = [_cache[key], image, rows]
 	return _cache[key]
+
+
+## The delivered boss arch ends in the stone of its top (door_frame_boss: no outline above the arch,
+## bug report 22.10.2026 #5724ea7c "Torrahmen abgeschnitten", SPRITES_V13 C) and stands free (no rock
+## over the boss passage): its top row gets the outline, so the arch reads closed. The other arches
+## run on under the crown and stay as they are, so do pictures with an opaque top-left corner (the
+## old rock-block mouths). Returns the number of pixels changed.
+static func close_cut_top(image: Image) -> int:
+	if image == null or image.get_height() < 2 or image.get_pixel(0, 0).a > 0.5:
+		return 0
+	var changed := 0
+	for x in image.get_width():
+		var pixel := image.get_pixel(x, 0)
+		if pixel.a > 0.5 and pixel.v > OUTLINE.v + 0.08:
+			image.set_pixel(x, 0, Color(OUTLINE, pixel.a))
+			changed += 1
+	return changed
+
+
+## Rows of the tall picture taken out of this style's frame (DoorStyle.rise_cut), ascending; empty
+## for a frame shown as it is.
+static func frame_cut_rows(style: DoorStyle) -> Array[int]:
+	get_frame(style)
+	var rows: Array[int] = []
+	rows.assign(_cache.get("cut_rows_%s" % style.get_key(), []))
+	return rows
+
+
+## Where a row of the tall picture lands in the lowered frame (a row taken out: the next one kept).
+static func lowered_row(style: DoorStyle, row: int) -> int:
+	var shift := 0
+	for cut in frame_cut_rows(style):
+		if cut < row:
+			shift += 1
+	return row - shift
+
+
+## Base rows of a frame (plinth, pillar feet) never taken out by lower_rows. TESTWERT
+const LOWER_KEEP_BOTTOM := 4
+
+
+## The count rows to take out of image to lower it without scaling (bug report #67215ac5), ascending.
+## One at a time, the cheapest: empty rows on top first (nothing moves), then rows whose neighbours
+## above and below match best (a row in the middle of a brick course or a plain post: no seam); on a
+## tie the one farthest from the rows already taken, then the lowest (the head of the arch stays as
+## drawn). Changes of the silhouette count double, so the curve of the arch is kept.
+static func lower_rows(image: Image, count: int) -> Array[int]:
+	var height := image.get_height()
+	var kept: Array[int] = []
+	for row in height:
+		kept.append(row)
+	var removed: Array[int] = []
+	while removed.size() < count and kept.size() > LOWER_KEEP_BOTTOM + 1:
+		var best_index := -1
+		var best_cost := INF
+		var best_gap := -1
+		for i in kept.size():
+			var row := kept[i]
+			if row >= height - LOWER_KEEP_BOTTOM:
+				break
+			var cost := 0.0
+			if i == 0:
+				var ink := _row_ink(image, row)
+				cost = -1.0 if ink <= 0.0 else ink
+			else:
+				cost = _row_difference(image, kept[i - 1], kept[i + 1])
+			var gap := height
+			for cut in removed:
+				gap = mini(gap, absi(cut - row))
+			var better := cost < best_cost - 0.001
+			if not better and absf(cost - best_cost) <= 0.001:
+				better = gap > best_gap or (gap == best_gap and row > kept[best_index])
+			if better:
+				best_index = i
+				best_cost = cost
+				best_gap = gap
+		if best_index < 0:
+			break
+		removed.append(kept[best_index])
+		kept.remove_at(best_index)
+	removed.sort()
+	return removed
+
+
+## Copy of image without the given rows (shorter by their number), RGBA8.
+static func without_rows(image: Image, rows: Array[int]) -> Image:
+	if image == null or rows.is_empty():
+		return image
+	var source := image.duplicate() as Image
+	if source.is_compressed():
+		source.decompress()
+	source.convert(Image.FORMAT_RGBA8)
+	var result := Image.create_empty(source.get_width(), source.get_height() - rows.size(), false, Image.FORMAT_RGBA8)
+	var target := 0
+	for row in source.get_height():
+		if rows.has(row):
+			continue
+		result.blit_rect(source, Rect2i(0, row, source.get_width(), 1), Vector2i(0, target))
+		target += 1
+	return result
+
+
+## Sum of the alpha of one row.
+static func _row_ink(image: Image, row: int) -> float:
+	var ink := 0.0
+	for x in image.get_width():
+		ink += image.get_pixel(x, row).a
+	return ink
+
+
+## How different two rows are (colour times alpha, the silhouette counted double).
+static func _row_difference(image: Image, a: int, b: int) -> float:
+	var total := 0.0
+	for x in image.get_width():
+		var p := image.get_pixel(x, a)
+		var q := image.get_pixel(x, b)
+		total += absf(p.r * p.a - q.r * q.a) + absf(p.g * p.a - q.g * q.a) + absf(p.b * p.a - q.b * q.a)
+		total += 2.0 * absf(p.a - q.a)
+	return total
+
+
+## The frame of get_frame() as an image (RGBA8), kept from building it: get_image() on the texture
+## reads it back from the GPU, a stall every time a gate is built (feedback 16.10.2026). Shared: read
+## it, do not change it.
+static func frame_image(style: DoorStyle) -> Image:
+	get_frame(style)
+	return _cache["frame_image_%s" % style.get_key()]
 
 
 ## A cave mouth keeps only its arch: the rim around the passage, this many px wide; the flat rock
@@ -208,38 +391,73 @@ static func side_mouth_image() -> Image:
 	return image
 
 
+## The notch of a side gate (G2, playtest 15.10.2026, notes 5.3 and 18): the dark of the tunnel over
+## its floor, drawn for an east wall (the room on the left, the passage running on to the right): clear
+## at the mouth, from NOTCH_FADE_FROM of its depth darkening to NOTCH_ALPHA_DEEP at the back.
+## Bug report 23.10.2026 #c17c0ed8 ("Der Schatten sieht hier hässlich aus. Zieh ihn durch. Nicht zu
+## dunkel"): the same strength along the whole edge, from the top of the notch's front (NOTCH_RISE =
+## its whole row) down to the notch's foot, and lighter at the back (0.96 before). TESTWERTE
+const NOTCH_FADE_FROM := 0.12
+const NOTCH_FADE_TO := 0.9
+const NOTCH_ALPHA_DEEP := 0.55
+## Rows the picture reaches up over the front above the door tile: 32 x (32 + NOTCH_RISE), the door
+## tile from row NOTCH_RISE. Only the last NOTCH_FADE_ENDS rows at its top and its foot fade (no hard
+## line across a player, #e1279990 "Schatten cutted"). TESTWERTE
+const NOTCH_RISE := 32
+const NOTCH_FADE_ENDS := 3
+
+
+static func side_notch_image() -> Image:
+	var height := 32 + NOTCH_RISE
+	var image := Image.create_empty(32, height, false, Image.FORMAT_RGBA8)
+	for x in 32:
+		var t := clampf((float(x) + 0.5) / 32.0, 0.0, 1.0)
+		var u := clampf((t - NOTCH_FADE_FROM) / (NOTCH_FADE_TO - NOTCH_FADE_FROM), 0.0, 1.0)
+		var a := NOTCH_ALPHA_DEEP * u * u * (3.0 - 2.0 * u)
+		for y in height:
+			var ends := minf(float(y) + 0.5, float(height) - 0.5 - float(y)) / float(NOTCH_FADE_ENDS)
+			image.set_pixel(x, y, Color(TUNNEL_COLOR, a * clampf(ends, 0.0, 1.0)))
+	return image
+
+
+static func get_side_notch() -> Texture2D:
+	var key := "side_notch"
+	if not _cache.has(key):
+		_cache[key] = ImageTexture.create_from_image(side_notch_image())
+	return _cache[key]
+
+
 ## The opening of a frame (art px of the frame): every see-through pixel inside the arch, reached
-## from the bottom centre without leaving the arch. The arch's side pillars bound it below; above the
-## pillars' tops (a cave mouth keeps only a band) the search stays between the leftmost and rightmost
-## pillar pixel of the row, so it never runs round the outside. Cached.
+## from the bottom centre without leaving the arch: a pixel counts while the frame has an opaque
+## pixel above it in its column and left and right of it in its row (G2, playtest 15.10.2026 #25:
+## an ornament hanging in the middle of the arch, the boss gate's skull, no longer cuts the opening
+## off below it). A row with the arch on one side only (a pillar foot left out, a shadow row) takes
+## the missing side from the nearest row that has both; rows without any arch stay outside. Cached.
 static func passage_mask(style: DoorStyle) -> Dictionary[Vector2i, bool]:
-	var key := "passage_%s" % style.get_key()
+	# Per frame picture: styles sharing a frame (get_frame) share its opening.
+	var frame := frame_image(style)
+	var key := "passage_%d" % frame.get_instance_id()
 	if _cache.has(key):
 		return _cache[key]
 	var mask: Dictionary[Vector2i, bool] = {}
-	var frame := get_frame(style).get_image()
-	if frame.is_compressed():
-		frame.decompress()
-	frame.convert(Image.FORMAT_RGBA8)
 	var size := frame.get_size()
 	var start := Vector2i(size.x / 2, size.y - 1)
 	if frame.get_pixelv(start).a <= 0.05:
-		# Per row: the opaque arch pixels left and right of the centre bound the opening.
+		var centre := size.x / 2
+		# Per row the outermost opaque pixels left and right of the centre (-1 / size.x: none).
 		var bounds: Dictionary[int, Vector2i] = {}
 		for y in size.y:
 			var left := -1
 			var right := size.x
-			for x in range(size.x / 2, -1, -1):
+			for x in centre:
 				if frame.get_pixel(x, y).a > 0.05:
 					left = x
 					break
-			for x in range(size.x / 2, size.x):
+			for x in range(size.x - 1, centre - 1, -1):
 				if frame.get_pixel(x, y).a > 0.05:
 					right = x
 					break
 			bounds[y] = Vector2i(left, right)
-		# A row with the arch on one side only (a pillar foot left out, a shadow row) takes the missing
-		# side from the nearest row that has it; rows without any arch stay outside.
 		for y in size.y:
 			var row: Vector2i = bounds[y]
 			if (row.x < 0) == (row.y >= size.x):
@@ -254,14 +472,22 @@ static func passage_mask(style: DoorStyle) -> Dictionary[Vector2i, bool]:
 					var found: Vector2i = bounds[near]
 					bounds[y] = Vector2i(found.x if row.x < 0 else row.x, found.y if row.y >= size.x else row.y)
 					break
+		# The first opaque row of every column (size.y: none).
+		var tops: Array[int] = []
+		for x in size.x:
+			var top := size.y
+			for y in size.y:
+				if frame.get_pixel(x, y).a > 0.05:
+					top = y
+					break
+			tops.append(top)
 		var stack: Array[Vector2i] = [start]
 		while not stack.is_empty():
 			var point: Vector2i = stack.pop_back()
-			if point.y < 0 or point.y >= size.y or mask.has(point):
+			if point.x < 0 or point.y < 0 or point.x >= size.x or point.y >= size.y or mask.has(point):
 				continue
 			var row: Vector2i = bounds[point.y]
-			# A row without arch on one side (above the arch) is outside the opening.
-			if row.x < 0 or row.y >= size.x or point.x <= row.x or point.x >= row.y:
+			if row.x < 0 or row.y >= size.x or point.x <= row.x or point.x >= row.y or tops[point.x] >= point.y:
 				continue
 			if frame.get_pixelv(point).a > 0.05:
 				continue
@@ -298,10 +524,14 @@ const SIDE_MOUTH_PATH := "res://art/environment/doors/side_mouth_%s_soft.png"
 ## The delivered inner shadow for this style (a V9 soft mouth or arch, the shade of its size), else
 ## null (the shadow is made from the opening, opening_image).
 static func get_delivered_shade(style: DoorStyle) -> Image:
-	if style.is_boss() or not style.soft or not has_art(style.get_frame_path()):
+	if style.is_boss() or not style.soft or not has_frame_file(style):
 		return null
 	var path := TUNNEL_SHADE_CAVE if style.is_cave() else TUNNEL_SHADE_ARCH
-	var key := "delivered_shade_%s" % path
+	# A low frame comes with its own low shade (tunnel_shade_arch_low.png); a lowered frame's shade
+	# loses the same rows as the frame.
+	if style.low_frame:
+		path = path.get_basename() + DoorStyle.LOW_SUFFIX + ".png"
+	var key := "delivered_shade_%s_%d" % [path, style.rise_cut]
 	if not _cache.has(key):
 		var file := _load_file(_art_path(path))
 		var image: Image = null
@@ -310,6 +540,9 @@ static func get_delivered_shade(style: DoorStyle) -> Image:
 			if image.is_compressed():
 				image.decompress()
 			image.convert(Image.FORMAT_RGBA8)
+			if style.rise_cut > 0:
+				var tall := image.get_height() == style.frame_size.y + style.rise_cut
+				image = without_rows(image, frame_cut_rows(style)) if tall else null
 		_cache[key] = image
 	var shade: Image = _cache[key]
 	if shade == null or shade.get_size() != style.frame_size:
@@ -322,9 +555,7 @@ static func get_delivered_shade(style: DoorStyle) -> Image:
 static func frame_top_row(style: DoorStyle) -> int:
 	var key := "top_row_%s" % style.get_key()
 	if not _cache.has(key):
-		var image := get_frame(style).get_image()
-		if image.is_compressed():
-			image.decompress()
+		var image := frame_image(style)
 		var row := 0
 		var found := false
 		while row < image.get_height() and not found:
@@ -416,26 +647,55 @@ static func opening_width(style: DoorStyle) -> int:
 	return count
 
 
-## The part of a frame above its door tile (rows 0 .. leaf_offset.y): the frame as it is, its open
-## passage filled with the tunnel dark (fading towards the door tile). null for nothing above.
+## The part of a frame above its door tile (rows 0 .. leaf_offset.y): the frame as it is, its opening
+## see-through (the dark of the tunnel is a sprite of its own, opening_top_image, so a player in the
+## arch can be drawn between them, G2). null for nothing above.
 static func frame_top_image(style: DoorStyle) -> Image:
 	var rows := style.leaf_offset.y
 	if rows <= 0:
 		return null
-	var frame := get_frame(style).get_image()
-	if frame.is_compressed():
-		frame.decompress()
-	frame.convert(Image.FORMAT_RGBA8)
-	var image := frame.get_region(Rect2i(0, 0, frame.get_width(), rows))
-	if get_delivered_shade(style) != null:
-		# The delivered inner shadow darkens the opening (DoorView).
-		return image
-	# The opening of the arch itself, not a rectangle (44.png).
-	for point: Vector2i in passage_mask(style):
-		if point.y < rows:
-			var t := float(point.y) / float(maxi(1, rows - 1))
-			image.set_pixelv(point, Color(TUNNEL_COLOR, lerpf(TUNNEL_ALPHA_TOP, TUNNEL_ALPHA_BOTTOM, t)))
-	return image
+	var frame := frame_image(style)
+	return frame.get_region(Rect2i(0, 0, frame.get_width(), rows))
+
+
+## The dark of the tunnel in the opening above the door tile (frame-sized, rows 0 .. leaf_offset.y):
+## the delivered inner shadow, else the opening of the arch itself (not a rectangle, 44.png) fading
+## from TUNNEL_ALPHA_TOP to TUNNEL_ALPHA_BOTTOM towards the door tile. null for nothing above.
+static func opening_top_image(style: DoorStyle) -> Image:
+	var rows := style.leaf_offset.y
+	if rows <= 0:
+		return null
+	var delivered := get_delivered_shade(style)
+	if delivered != null:
+		return rows_of(delivered, 0, rows)
+	if passage_mask(style).is_empty():
+		return null
+	return opening_image(style, 0, func(row: int) -> float:
+		if row >= rows:
+			return 0.0
+		var t := float(row) / float(maxi(1, rows - 1))
+		return lerpf(TUNNEL_ALPHA_TOP, TUNNEL_ALPHA_BOTTOM, t))
+
+
+## Copy of image (one tile piece, its top-left at piece_pos in door-local world px, drawn at
+## piece_scale world px per image px) with every pixel over the opening of the frame made
+## transparent (G2): through the hole a player in the arch shows under the rock over the passage.
+## The frame stands at -leaf_offset * pixel_scale. Returns the copy and the number of pixels cut.
+static func cut_opening(image: Image, style: DoorStyle, piece_pos: Vector2, piece_scale: float, pixel_scale: float) -> Dictionary:
+	var result := image.duplicate() as Image
+	if result.is_compressed():
+		result.decompress()
+	result.convert(Image.FORMAT_RGBA8)
+	var mask := passage_mask(style)
+	var cut := 0
+	for y in result.get_height():
+		for x in result.get_width():
+			var world := piece_pos + (Vector2(x, y) + Vector2(0.5, 0.5)) * piece_scale
+			var art := Vector2i((world / pixel_scale).floor()) + style.leaf_offset
+			if mask.has(art):
+				result.set_pixel(x, y, Color(0, 0, 0, 0))
+				cut += 1
+	return {"image": result, "cut": cut}
 
 
 ## Sides of the light cone: from this share of its half width outwards it fades to nothing (L1,
@@ -612,7 +872,11 @@ static func get_leaf_strip(style: DoorStyle) -> Texture2D:
 	if not _cache.has(key):
 		var file := _load_file(_art_path(style.get_leaf_path()))
 		if file != null and style.is_gate():
-			_cache[key] = ImageTexture.create_from_image(open_gate_strip(file.get_image()))
+			# One opened strip per gate file, whatever biome or frame shows it.
+			var shared := "leaf_of_%s" % _art_path(style.get_leaf_path())
+			if not _cache.has(shared):
+				_cache[shared] = ImageTexture.create_from_image(open_gate_strip(file.get_image()))
+			_cache[key] = _cache[shared]
 		else:
 			_cache[key] = file if file != null else ImageTexture.create_from_image(paint_leaf_strip(style))
 	return _cache[key]
@@ -626,9 +890,10 @@ static func get_glow(style: DoorStyle) -> Texture2D:
 	if not _cache.has(key):
 		var image: Image
 		if has_frame_file(style):
-			image = glow_from_frame(get_frame(style).get_image(), style)
+			image = glow_from_frame(frame_image(style), style)
 		else:
-			image = paint_glow(style)
+			# Painted at the size of the tall placeholder frame, then lowered like it.
+			image = without_rows(paint_glow(style.tall()), frame_cut_rows(style))
 		_cache[key] = ImageTexture.create_from_image(image) if image != null and not image.is_invisible() else null
 	return _cache[key]
 
@@ -1272,7 +1537,9 @@ static func paint_leaf_strip(style: DoorStyle) -> Image:
 		return paint_gate_strip(style.gate)
 	var size := style.leaf_size
 	var strip := _new_image(Vector2i(size.x * LEAF_FRAMES, size.y))
-	var visible := _leaf_mask(style)
+	# Cut to the opening of the placeholder frame as it is painted (tall, before rows are taken out).
+	var shape := style.tall()
+	var visible := _leaf_mask(shape)
 	for f in LEAF_FRAMES:
 		var frame := _paint_void(size)
 		match style.leaf_kind:
@@ -1289,7 +1556,7 @@ static func paint_leaf_strip(style: DoorStyle) -> Image:
 		# The leaf is drawn over the frame: cut it to the arch of the placeholder frame.
 		for y in size.y:
 			for x in size.x:
-				if not visible.has(Vector2i(x, y) + style.leaf_offset):
+				if not visible.has(Vector2i(x, y) + shape.leaf_offset):
 					frame.set_pixel(x, y, Color(0, 0, 0, 0))
 		strip.blit_rect(frame, Rect2i(Vector2i.ZERO, size), Vector2i(f * size.x, 0))
 	return strip

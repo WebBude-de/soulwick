@@ -14,6 +14,7 @@ const DASH: StringName = &"dash"
 const SPECIAL: StringName = &"special"
 const SWITCH: StringName = &"switch"
 const INTERACT: StringName = &"interact"
+const SPELL: StringName = &"spell"
 const OVERVIEW: StringName = &"overview"
 const PAUSE: StringName = &"pause"
 const CHOICE: StringName = &"choice"
@@ -26,6 +27,7 @@ const ENTRIES: Array[Array] = [
 	[DASH, &"CONTROLS_DASH", &"CONTROLS_DASH_NOTE", [&"dash"]],
 	[SPECIAL, &"CONTROLS_SPECIAL", &"CONTROLS_SPECIAL_NOTE", [&"special_attack"]],
 	[SWITCH, &"CONTROLS_SWITCH", &"CONTROLS_SWITCH_NOTE", [&"switch_weapon"]],
+	[SPELL, &"CONTROLS_SPELL", &"CONTROLS_SPELL_NOTE", [&"cast_spell"]],
 	[INTERACT, &"CONTROLS_INTERACT", &"CONTROLS_INTERACT_NOTE", [&"interact"]],
 	[OVERVIEW, &"CONTROLS_OVERVIEW", &"CONTROLS_OVERVIEW_NOTE", [&"upgrade_overview"]],
 	[PAUSE, &"CONTROLS_PAUSE", &"", [&"pause_menu"]],
@@ -33,6 +35,8 @@ const ENTRIES: Array[Array] = [
 ]
 ## Key texts for entries without an action (translation key or plain text).
 const FIXED_KEYS := {AIM: &"KEY_MOUSE", CHOICE: "1 – 3"}
+## Notes that name a key or the mouse: their gamepad wording while a gamepad is in use (D-192).
+const PAD_NOTES := {AIM: &"CONTROLS_AIM_NOTE_PAD", CHOICE: &"CONTROLS_CHOICE_NOTE_PAD"}
 ## Engine key names -> translation key or plain text (arrows and Esc/Enter read the same everywhere).
 const KEY_NAMES := {
 	"Space": &"KEY_SPACE", "Escape": "Esc", "Shift": &"KEY_SHIFT", "Ctrl": &"KEY_CTRL", "Enter": "Enter",
@@ -64,11 +68,14 @@ static func caption_key(id: StringName) -> StringName:
 	return entry[1] if not entry.is_empty() else &""
 
 
-## Short note in the current language ("" when the entry has none).
+## Short note in the current language ("" when the entry has none); the gamepad wording while a
+## gamepad is in use (PAD_NOTES).
 static func note(id: StringName) -> String:
 	var entry := _entry(id)
 	if entry.is_empty() or String(entry[2]).is_empty():
 		return ""
+	if PAD_NOTES.has(id) and InputGlyphs.is_gamepad():
+		return Loc.t(PAD_NOTES[id])
 	return Loc.t(entry[2])
 
 
@@ -116,8 +123,8 @@ static func event_text(event: InputEvent) -> String:
 	if code == KEY_NONE and key.physical_keycode != KEY_NONE:
 		code = key.physical_keycode
 		# Physical bindings: show the letter of the player's keyboard layout (QWERTZ, AZERTY …).
-		# The headless display server (tests, tools) has no keyboard layout.
-		if DisplayServer.get_name() != "headless":
+		# The headless display server (tests, tools) and the web one have no keyboard layout.
+		if DisplayServer.get_name() not in ["headless", "Web"]:
 			var local := DisplayServer.keyboard_get_keycode_from_physical(key.physical_keycode)
 			if local != KEY_NONE:
 				code = local

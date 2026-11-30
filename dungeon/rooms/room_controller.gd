@@ -108,6 +108,12 @@ var _exit_doors: Array[Door] = []
 ## The two ways of a branch room (BranchOption, same order as the exits); empty otherwise.
 var branch_options: Array[BranchOption] = []
 var _branch_choice: BranchChoice = null
+## MP3: on a network client the host fights this room: no spawn sources, waves or completion of its
+## own; enemies, wave state (apply_remote_progress) and completion (complete_remotely) come over the
+## network. The intro still plays, the fight counts as started when the host's has (D-126).
+var remote_encounter := false
+## Contents of a special room (its type's content, the portal), prepared with the room.
+var _special_contents: Array[SpecialContent] = []
 
 @onready var tiles: RoomTiles = $Tiles
 @onready var enemy_container: Node2D = $EnemyContainer
@@ -302,7 +308,7 @@ func activate() -> void:
 
 
 func start_encounter() -> void:
-	if _encounter_started:
+	if _encounter_started or remote_encounter:
 		return
 	_encounter_started = true
 	_waves_spawned = 1
@@ -328,6 +334,8 @@ func start_encounter() -> void:
 			_sources.release_encounter(enemies)
 		for enemy in enemies:
 			_track_enemy(enemy, 1)
+	# Turrets in some normal combat rooms (D-151); TurretPlacement tracks them itself.
+	enemies.append_array(TurretPlacement.populate(self))
 	if enemies.is_empty():
 		# Broken template: never treat it as a cleared room (ARCHITECTURE 7.1).
 		push_error("Room %d: encounter could not be spawned, exit stays closed." % room_index)
@@ -340,7 +348,7 @@ func start_encounter() -> void:
 ## The next wave comes when the running one is down to WaveRules.should_start_next_wave (arena:
 ## at most one left, otherwise cleared); the room is done after the last wave, with nobody left.
 func check_completion() -> void:
-	if not _encounter_started or state == State.UNLOADED:
+	if not _encounter_started or state == State.UNLOADED or remote_encounter:
 		return
 	if _waves_spawned < _waves_total:
 		if not _next_wave_queued and WaveRules.should_start_next_wave(get_wave_alive(_waves_spawned), is_arena):
@@ -498,6 +506,29 @@ func _on_branch_decided(_choice: BranchChoice, index: int) -> void:
 	branch_chosen.emit(self, index)
 	if state == State.CLEARED:
 		open_exit()
+
+
+## MP3: the host reported this room as cleared (network client).
+func complete_remotely() -> void:
+	_complete()
+
+
+## MP3: wave state of the host's fight (network client): running wave of total, living enemies in
+## the room and in that wave. The first call starts the encounter here (a running intro ends), a
+## later wave announces itself like on the host (wave_started: task bar, banner, shake).
+func apply_remote_progress(wave: int, total: int, alive: int, wave_alive: int) -> void:
+	if not remote_encounter or state == State.UNLOADED:
+		return
+	var previous := _waves_spawned if _encounter_started else 0
+	_encounter_started = true
+	_waves_spawned = wave
+	_waves_total = total
+	_alive_enemies = alive
+	if _wave_alive.size() <= wave:
+		_wave_alive.resize(wave + 1)
+	_wave_alive[wave] = wave_alive
+	if previous > 0 and wave > previous:
+		wave_started.emit(self, wave, total)
 
 
 func mark_unloaded() -> void:
@@ -674,15 +705,10 @@ func _markers_in(node_name: String) -> Array[Marker2D]:
 	return result
 
 
-## A prop that blocks walking: a body itself (crate, barrel, rubble) or one carried as a direct child
-## (light pedestal, A3).
+## A prop that blocks walking: a body itself (crate, barrel, rubble) or one carried below it (light
+## pedestal, A3; a plan crystal or torch stand: DecoProp -> LightIsland -> Blocker), PropBodies.
 static func is_solid_prop(prop: Node) -> bool:
-	if prop is StaticBody2D:
-		return true
-	for child in prop.get_children():
-		if child is StaticBody2D:
-			return true
-	return false
+	return PropBodies.is_solid(prop)
 
 
 func _on_prop_removed(blocked: Array[Vector2i]) -> void:
@@ -803,15 +829,33 @@ func _build_campfire_content() -> void:
 		portal.setup(context, self)
 
 
-func _build_special_content() -> void:
+## Builds the contents of a special room (seen, not usable yet; SpecialContent.prepare). The
+## DungeonManager calls it right after the room entered the tree (playtest #9: merchant, altar,
+## fountain, trial course and portal stand there under the veil); activate() makes them usable and
+## builds them first for a room nobody prepared (tests).
+func prepare_special_content() -> void:
+	if room_type != RoomSequence.RoomType.SPECIAL:
+		return
+	if not _special_contents.is_empty():
+		return
 	var scene: PackedScene = SPECIAL_SCENES.get(special_type)
 	if scene != null:
 		var content := scene.instantiate() as SpecialContent
 		content.position = content_anchor.position
 		add_child(content)
-		content.setup(context, self)
+		content.prepare(context, self)
+		_special_contents.append(content)
 	if has_portal:
 		var portal := PORTAL_SCENE.instantiate() as SpecialContent
 		portal.position = portal_anchor.position
 		add_child(portal)
-		portal.setup(context, self)
+		portal.prepare(context, self)
+		_special_contents.append(portal)
+
+
+## The room was entered: its contents become usable (offers are rolled now, D-036).
+func _build_special_content() -> void:
+	prepare_special_content()
+	for content in _special_contents:
+		if is_instance_valid(content):
+			content.setup(context, self)

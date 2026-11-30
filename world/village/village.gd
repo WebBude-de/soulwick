@@ -2,20 +2,40 @@ class_name Village
 extends Node2D
 ## Village world: start and return point of every run (PRD 3). Besides the dungeon entrance it
 ## has four enterable buildings (D-078): Schmiede, Handelsposten, Chronik and Gilde, plus the
-## player's Zuhause with the wardrobe (MM1, "Umkleiden"). Pressing E at a door opens that
+## player's Zuhause ("Eintreten", KE8: its door leads into the home interior with the talent altar,
+## VillageBuildings.enter_home) and the mirror next to it (D-152, the profile editor: name and look
+## of the player, VillageMirror, VillageUI.open_mirror). Pressing E at another door opens that
 ## building's dialog (VillageUI). A building that has not explained itself yet
 ## (D-087) shows a bobbing info marker above its door sign until the explanation was seen.
 ## Locked buildings (MetaUnlocks, D-087: Chronik after the first run, Handelsposten with the first
 ## crystal) stay visible with a lock and "Öffnet nach …" above the door; E shows that as a notice.
 ## On load the village records reached unlock events and announces new ones once ("Neu freigeschaltet").
 ## B3: the layout comes from tools/generate_village.py (neighbour houses, villagers, chimney smoke,
-## props from docs/design/sprites/SPRITES_V4.md); the small decoration is scattered here by VillageDecor.
+## props from docs/design/sprites/delivered/SPRITES_V4.md); the small decoration is scattered here by VillageDecor.
 ## R7 (06_dorf.md): village square instead of a cross, the dungeon ruin up on the ridge
 ## (VillageEntrance), rescued villagers and chickens from the escort walk around (RescueRecord,
 ## D-135), the evening is a soft vignette with lit windows (VillageEvening). Building names show only
 ## near a player and never together with a notice (07_ui.md); a locked building keeps its name
 ## readable: a small lock on the door sign, the "Öffnet nach …" text is in the door prompt and the
 ## notice. The chronicle has a board in front: empty before the first run, one chalk mark per run.
+## P1-2 (VillageGuide): until the first run of a world a trail of soul lights leads from the spawn to
+## the ruin, an arrow points at the entrance and the goal line says "Steig in den Dungeon hinab".
+## Optics at this machine only: the state is this player's world, nothing is shared in a room.
+## WK9 (VillageTour): on the first start of an account Flint shows every local player around the
+## village (camera ride, one sentence per building; replaces the chronicler's opening words, D-161)
+## and explains each building on its first entry (VillageUI.explain_building).
+## P1-3 (VillageAffordable): a pulsing gold "!" over every building where something is affordable
+## right now (Schmiede, Handelsposten), on a layer above the darkness; it goes after a visit until
+## the building's currency changes. Local only, nothing is sent.
+## FS6 (D-220): the goal line follows VillageGoal (before the first run "Steig in den Dungeon hinab",
+## after it the next forge goal: "Noch einmal hinab · noch 33 Gold bis Schildplatte I", then "Ab zur
+## Schmiede · …"); the way grows stronger when the player strays (VillageGuide, timer held while Flint
+## talks or a dialog is open); the tour leaves out locked buildings and Flint names a building when it
+## opens (VillageTour.offer_opened, the buildings of the "Neu freigeschaltet" notice).
+## WK5 (KONZEPT §8): the world's own decoration (DecorLayer "PlacedDecor", bought with gold and set on
+## the village grid, DecorGrid) stands among the props; the board beside the home (DecorStation)
+## opens the decorating mode (DecorEditor, only alone). The scattered flowers under a placed piece
+## hide. In a group a guest sees the host's arrangement (apply_host_decor, view only).
 
 signal dungeon_requested
 ## Emitted when the player uses a building door; id is the building's building_id metadata.
@@ -48,6 +68,29 @@ const RESCUED_LANTERN_RADIUS := 110.0
 const RESCUED_LANTERN_INTENSITY := 0.8
 ## Chronicle board next to the chronicle's door (world px from the door, art bottom centre).
 const BOARD_OFFSET := Vector2(-78, 0)
+## TESTWERT: the mirror stands right of the home's door (world px from the home's origin).
+const MIRROR_OFFSET := Vector2(112, 6)
+## WK5: the decoration board stands left of the home's door (world px from the home's origin, TESTWERT).
+const DECOR_STATION_OFFSET := Vector2(-118, 6)
+## P1-2: way to the dungeon until the first run (preloaded: works before the class cache knows it).
+const GuideScript := preload("res://world/village/village_guide.gd")
+## WK9: Flint's village tour (preloaded like the guide).
+const TourScript := preload("res://world/village/village_tour.gd")
+const GOAL_DESCEND: StringName = VillageGoal.DESCEND
+## P1-3: affordable marks and the forge goal (preloaded like the guide).
+const AffordableScript := preload("res://world/village/village_affordable.gd")
+const AffordMarkerScript := preload("res://world/village/village_afford_marker.gd")
+## FS6: the forge goals of the goal line ("Ab zur Schmiede · …", "Noch einmal hinab · …").
+const GOAL_FORGE: StringName = VillageGoal.FORGE
+const GOAL_SAVE: StringName = VillageGoal.SAVE
+## Above the darkness (VisionOverlay 2) like the trail, below the HUD (5) and the dialogs (20).
+const AFFORD_LAYER := 3
+## "!" above the door sign (world px, like the info marker); next to the info marker while that shows.
+const AFFORD_OFFSET := Vector2(0, -24)
+const AFFORD_BESIDE_INFO := Vector2(26, 0)
+## TESTWERT (#80c94d8c): dash cooldown in the village (dungeon 1.5 s). Feels unlimited; the dash
+## itself lasts 0.2 s, the 0.05 s on the ground between two dashes keeps dust and sound apart.
+const DASH_COOLDOWN := 0.25
 
 @onready var _entrance: Interactable = $Buildings/DungeonEntrance/Interactable
 @onready var _ground: VillageTiles = $Ground
@@ -62,6 +105,21 @@ var ui: VillageUI = null
 var _intro_markers: Dictionary[StringName, Node2D] = {}
 ## building id -> its lock marker (only locked buildings).
 var _lock_markers: Dictionary[StringName, Node2D] = {}
+## Trail and arrow to the entrance (null after the first run).
+var _guide: GuideScript = null
+## P1-3: layer and "!" markers per building id (only where something is affordable).
+var _afford_layer: CanvasLayer = null
+var _afford_markers: Dictionary[StringName, Node2D] = {}
+## Which goal the goal line shows: GOAL_DESCEND, GOAL_FORGE, GOAL_SAVE or &"" (none), and its text.
+var _goal_kind: StringName = &""
+var _goal_text := ""
+## FS6: buildings that open with this visit (their "Neu freigeschaltet" was not shown yet); Flint
+## names them (VillageTour.offer_opened).
+var _opened_now: Array[StringName] = []
+## WK5: the placed decoration, the board and the open decorating mode (null while closed).
+var decor_layer: DecorLayer = null
+var decor_station: DecorStation = null
+var _decor_editor: DecorEditor = null
 
 
 func _ready() -> void:
@@ -71,6 +129,8 @@ func _ready() -> void:
 	_entrance.interacted.connect(_on_entrance_used)
 	_add_missing_signs()
 	_add_chronicle_board()
+	_add_mirror()
+	_add_decor_station()
 	_populate_rescued()
 	# Sort buildings, decoration and NPCs by their base line against the player's feet.
 	SortLift.lift_props(_buildings)
@@ -81,6 +141,7 @@ func _ready() -> void:
 			npc.offset.y = VillageArt.feet_offset_y(npc.sprite_frames)
 	# B3: scattered flowers, stones and bushes (fixed seed) and pollen/fireflies over the map.
 	_decor.populate(self)
+	_setup_decor_layer()
 	_ambience.setup(Rect2(get_camera_limits()))
 	# Lamps light up the village at dusk and night (VillageDaylight, darkness set by WorldController).
 	VillageDaylight.add_lamp_lights(_buildings)
@@ -88,6 +149,7 @@ func _ready() -> void:
 	VillageEvening.add_window_glows(_buildings)
 	# Unlock events reached in the last run (or missed by an older build) open buildings now.
 	var new_events := MetaUnlocks.sync_from_save()
+	_opened_now = TourScript.opening_buildings()
 	var announcements := MetaUnlocks.take_announcements()
 	if not new_events.is_empty() or not announcements.is_empty():
 		SaveManager.save_game()
@@ -100,11 +162,33 @@ func _ready() -> void:
 	refresh_locks()
 	SaveManager.seen_changed.connect(_on_seen_changed)
 	ui.show_unlocks(announcements)
+	# KE4: the v5 forge conversion, short on arrival (the forge shows and takes it on its first visit).
+	var news := MetaProgression.peek_migration_notice()
+	if announcements.is_empty() and not news.is_empty():
+		ui.show_notice(Loc.t(&"FORGE_MIGRATION_TITLE"), news)
+	_setup_guide()
+	# P1-3: purchases, a payout or an unlock change what is affordable.
+	SaveManager.permanent_gold_changed.connect(_on_wallet_changed.unbind(1))
+	SaveManager.permanent_crystals_changed.connect(_on_wallet_changed.unbind(1))
+	SaveManager.meta_changed.connect(_on_wallet_changed)
+	refresh_affordable()
 	_update_captions(INF)
 
 
 func _process(delta: float) -> void:
 	_update_captions(delta)
+
+
+## Called by the WorldController for every player of this world (register_player), on every
+## machine and for every copy, so all copies of a group game agree (D-088). The village is peaceful
+## (#80c94d8c): no weapon in the hand and a dash that is almost always ready. The dungeon spawns new
+## players (D-041): weapons and the forge's "Dash-Training" apply there as before.
+func on_player_spawned(player: Player) -> void:
+	if player == null:
+		return
+	player.set_armed(false)
+	player.dash_cooldown = DASH_COOLDOWN
+	_offer_tour(player)
 
 
 ## Lock or intro marker per building from the save: locked buildings get the lock (and no intro
@@ -132,6 +216,8 @@ func refresh_locks() -> void:
 			_remove_marker(_lock_markers, building_id)
 			if VillageBuildings.needs_intro(building_id) and not has_intro_marker(building_id):
 				_add_intro_marker(building as Node2D, building_id)
+	if is_node_ready():
+		refresh_affordable()
 
 
 ## Building captions and the dungeon entrance in the current language (D-111): captions get the key
@@ -154,6 +240,7 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_TRANSLATION_CHANGED and _buildings != null and is_node_ready():
 		_apply_captions()
 		refresh_locks()
+		refresh_goal()
 
 
 ## True while the building still shows its "not explained yet" marker (for tests and tools).
@@ -193,9 +280,172 @@ func enter_building(building_id: StringName) -> void:
 		&"guild":
 			await ui.open_guild()
 		&"home":
-			await ui.open_home()
+			# KE8: inside alone (HomeTravel), the talent tree read-only in a group session.
+			await VillageBuildings.enter_home(self)
 		_:
 			push_warning("Village: unknown building '%s'." % building_id)
+	# P1-3: seen now; its "!" waits until the currency changes.
+	if is_inside_tree():
+		AffordableScript.mark_visited(building_id)
+		refresh_affordable()
+
+
+# --- P1-2: goal and way to the dungeon until the first run ---
+
+## Trail and arrow while the world has no run yet (the greeting is Flint's tour, WK9:
+## on_player_spawned; the goal line comes from refresh_goal). FS6: the guide measures how far this
+## machine's players are from the entrance and holds its stray timer while Flint or a dialog holds them.
+func _setup_guide() -> void:
+	if not GuideScript.is_active():
+		return
+	var spawn := find_child("PlayerSpawn", true, false) as Node2D
+	var entrance := _entrance.get_parent() as Node2D
+	var start := spawn.global_position if spawn != null else entrance.global_position
+	_guide = GuideScript.new()
+	_guide.setup(start, entrance.global_position)
+	_guide.hidden_check = ui.is_dialog_open
+	_guide.distance_source = _local_entrance_distance
+	_guide.paused_check = _guide_paused
+	add_child(_guide)
+
+
+## Distance of the nearest player of this machine to the entrance (INF without one).
+func _local_entrance_distance() -> float:
+	if _guide == null:
+		return INF
+	var best := INF
+	for node in get_tree().get_nodes_in_group(&"player"):
+		var player := node as Player
+		if player != null and is_instance_valid(player) and player.is_local:
+			best = minf(best, player.global_position.distance_to(_guide.target))
+	return best
+
+
+## True while the stray timer waits: a dialog is open or Flint holds a player of this machine.
+func _guide_paused() -> bool:
+	if ui != null and ui.is_dialog_open():
+		return true
+	for node in get_tree().get_nodes_in_group(&"player"):
+		var player := node as Player
+		if player != null and is_instance_valid(player) and player.is_local and player.is_protected():
+			return true
+	return false
+
+
+## WK9: Flint's tour for a local player on the first start of the account (each machine its own, a
+## guest in the host's village too). When the guild dialog opens right away (a room wish of the main
+## menu, a reopened lobby) the tour waits until it is closed.
+func _offer_tour(player: Player) -> void:
+	if player == null or not player.is_local:
+		return
+	if _lobby_dialog_pending():
+		# The lobby dialog opens deferred (VillageUI._resume_lobby).
+		await get_tree().process_frame
+		while is_inside_tree() and is_instance_valid(player) and ui.is_dialog_open():
+			await get_tree().process_frame
+	if is_inside_tree() and is_instance_valid(player) and player.is_inside_tree():
+		# The first tour shows every building open by now; otherwise Flint names the ones that just
+		# opened (FS6, D-220: the tour leaves locked buildings out).
+		if not TourScript.offer(player, self):
+			TourScript.offer_opened(player, self, _opened_now)
+
+
+## True while the guild dialog is about to open by itself (VillageUI._resume_lobby).
+func _lobby_dialog_pending() -> bool:
+	if LobbyClient.has_pending_launch():
+		return true
+	var lobby := LobbyClient.find(self)
+	return lobby != null and lobby.is_in_room() and lobby.resume_dialog
+
+
+## Trail and arrow to the entrance (null after the first run), for tests and tools.
+func get_guide() -> GuideScript:
+	return _guide
+
+
+# --- P1-3: what can I afford? ---
+
+## "!" over every building where something is affordable (VillageAffordable.needs_marker) and the
+## goal line (VillageGoal). Called on load, after a visit and whenever gold, crystals or forge levels
+## change.
+func refresh_affordable() -> void:
+	for building_id in AffordableScript.BUILDINGS:
+		var building := _building_node(building_id)
+		if building != null and AffordableScript.needs_marker(building_id):
+			_place_afford_marker(building, building_id)
+		else:
+			_remove_marker(_afford_markers, building_id)
+	refresh_goal()
+
+
+## True while the building shows its "!" (for tests and tools).
+func has_afford_marker(building_id: StringName) -> bool:
+	return _afford_markers.has(building_id) and is_instance_valid(_afford_markers[building_id]) \
+		and not _afford_markers[building_id].is_queued_for_deletion()
+
+
+## The "!" of a building (null if none), for tests and tools.
+func get_afford_marker(building_id: StringName) -> Node2D:
+	return _afford_markers[building_id] if has_afford_marker(building_id) else null
+
+
+## Which goal the goal line shows (GOAL_DESCEND, GOAL_FORGE, GOAL_SAVE or &""), for tests and tools.
+func get_goal_kind() -> StringName:
+	return _goal_kind
+
+
+func _building_node(building_id: StringName) -> Node2D:
+	for building in _buildings.get_children():
+		if building.has_meta(&"building_id") and StringName(building.get_meta(&"building_id")) == building_id:
+			return building as Node2D
+	return null
+
+
+## World position of the "!": above the door sign, beside the info marker while that shows.
+func _afford_position(building: Node2D, building_id: StringName) -> Vector2:
+	var sign := building.get_node_or_null("Sign") as Node2D
+	var local := (sign.position if sign != null else Vector2(0, SIGN_TOP)) + AFFORD_OFFSET
+	if has_intro_marker(building_id):
+		local += AFFORD_BESIDE_INFO
+	return building.to_global(local)
+
+
+func _place_afford_marker(building: Node2D, building_id: StringName) -> void:
+	if _afford_layer == null:
+		_afford_layer = CanvasLayer.new()
+		_afford_layer.name = "AffordLayer"
+		_afford_layer.layer = AFFORD_LAYER
+		_afford_layer.follow_viewport_enabled = true
+		add_child(_afford_layer)
+	var marker := get_afford_marker(building_id)
+	if marker == null:
+		marker = AffordMarkerScript.new()
+		marker.name = "AffordMarker_%s" % building_id
+		_afford_layer.add_child(marker)
+		_afford_markers[building_id] = marker
+	marker.global_position = _afford_position(building, building_id)
+
+
+## The goal line from VillageGoal (FS6, D-220): replaced only when goal or text changed.
+func refresh_goal() -> void:
+	if ui == null:
+		return
+	var goal := VillageGoal.current()
+	var kind: StringName = goal.get("kind", &"")
+	var text: String = goal.get("text", "")
+	if kind == _goal_kind and text == _goal_text and (kind == &"") == (ui.get_goal() == null):
+		return
+	_goal_kind = kind
+	_goal_text = text
+	if kind == &"":
+		ui.hide_goal()
+	else:
+		ui.show_goal(text, goal["icon"])
+
+
+func _on_wallet_changed() -> void:
+	if is_inside_tree():
+		refresh_affordable()
 
 
 func _on_entrance_used(_player: Player) -> void:
@@ -284,6 +534,10 @@ func _on_seen_changed(id: StringName) -> void:
 			if is_instance_valid(marker):
 				marker.queue_free()
 			_intro_markers.erase(building_id)
+			# The "!" moves back over the sign.
+			var building := _building_node(building_id)
+			if building != null and has_afford_marker(building_id):
+				_afford_markers[building_id].global_position = _afford_position(building, building_id)
 
 
 # --- R7: names near the player, chronicle board, rescued villagers ---
@@ -343,6 +597,82 @@ func _add_chronicle_board() -> void:
 		tally.offset = board.offset
 		board.add_child(tally)
 	chronicle.add_child(board)
+
+
+## The mirror next to Zuhause (D-152): opens the profile editor.
+func _add_mirror() -> void:
+	var home := _buildings.get_node_or_null(^"Home") as Node2D
+	if home == null or _buildings.get_node_or_null(^"Mirror") != null:
+		return
+	var mirror := VillageMirror.create()
+	mirror.position = home.position + MIRROR_OFFSET
+	_buildings.add_child(mirror)
+	mirror.used.connect(func(_player: Player) -> void: open_mirror())
+
+
+# --- WK5: decoration ---
+
+## The board beside the home (DecorStation): opens the decorating mode.
+func _add_decor_station() -> void:
+	var home := _buildings.get_node_or_null(^"Home") as Node2D
+	if home == null or _buildings.get_node_or_null(^"DecorStation") != null:
+		return
+	decor_station = DecorStation.create(DecorCatalog.VILLAGE)
+	decor_station.position = home.position + DECOR_STATION_OFFSET
+	_buildings.add_child(decor_station)
+	decor_station.used.connect(open_decor_editor)
+
+
+## The placed decoration of this world on the village grid (after the props are lifted and the
+## flowers scattered: the grid keeps clear of both, the flowers hide under the pieces).
+func _setup_decor_layer() -> void:
+	decor_layer = DecorLayer.new()
+	decor_layer.name = "PlacedDecor"
+	add_child(decor_layer)
+	decor_layer.rebuilt.connect(func() -> void: _decor.hide_under(decor_layer.covered_rects()))
+	decor_layer.setup(DecorCatalog.VILLAGE, DecorGrid.for_village(self), VillageDecor.FLAT_Z, VillageDecor.FLAT_Z)
+
+
+## Opens the decorating mode for player (only alone, nothing while a dialog is open).
+func open_decor_editor(player: Player) -> DecorEditor:
+	if ui.is_dialog_open() or is_decorating() or decor_layer == null:
+		return null
+	_decor_editor = DecorStation.start(self, decor_layer, player)
+	if _decor_editor != null:
+		_decor_editor.closed.connect(func() -> void: _decor_editor = null)
+	return _decor_editor
+
+
+func is_decorating() -> bool:
+	return _decor_editor != null and is_instance_valid(_decor_editor) and not _decor_editor.is_closing()
+
+
+func get_decor_editor() -> DecorEditor:
+	return _decor_editor if is_decorating() else null
+
+
+## Koop hook (WK5): a guest shows the host's village decoration (DecorState.snapshot() of the host,
+## sent with the room's world data); view only, the guest's own save stays untouched. An empty
+## dictionary goes back to the own decoration.
+func apply_host_decor(snapshot: Dictionary) -> void:
+	if decor_layer == null:
+		return
+	if snapshot.is_empty():
+		decor_layer.show_own()
+	else:
+		decor_layer.show_snapshot(DecorState.snapshot_placements(snapshot, DecorCatalog.VILLAGE))
+
+
+## Opens the profile editor of the mirror (nothing while another dialog is open).
+func open_mirror() -> void:
+	if ui.is_dialog_open():
+		return
+	Sfx.play_ui(self, &"ui_click")
+	await ui.open_mirror()
+
+
+func get_mirror() -> VillageMirror:
+	return _buildings.get_node_or_null(^"Mirror") as VillageMirror
 
 
 ## Number of chalk marks on the chronicle board (0 = empty), for tests.

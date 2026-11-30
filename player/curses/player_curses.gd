@@ -1,6 +1,6 @@
 class_name PlayerCurses
 extends Node
-## Curses of one player for the rest of the run (pact altar, KONZEPT_RAEUME §6.2). Lives as a child
+## Curses of one player for the rest of the run (pact altar, D-112). Lives as a child
 ## node of its player (per-player state, D-088) and is attached at runtime by ensure(), so player.gd
 ## does not need to know it. In co-op a pact only curses the player who sealed it.
 ## All queries are static and take the player: enemies, the vision, the fountain and the Tab
@@ -13,7 +13,7 @@ signal curse_added(curse: Curse)
 enum Curse { FRAILTY, HASTE, GLOOM, DRY_FOUNTAINS }
 
 const NODE_NAME := &"PlayerCurses"
-## Curse values (KONZEPT_RAEUME §6.2, TESTWERTE).
+## Curse values (D-112, TESTWERTE).
 ## FRAILTY: -1 heart = 2 HP of maximum health; never below MIN_MAX_HEALTH.
 const MAX_HEALTH_LOSS := 2.0  # TESTWERT
 const MIN_MAX_HEALTH := 2.0  # TESTWERT
@@ -76,9 +76,9 @@ static func group_enemy_speed_factor(players: Array) -> float:
 	return factor
 
 
-## Light circle factor of player (1.0 without GLOOM).
+## Light circle factor of player (1.0 without GLOOM; Klarsicht, KE5, makes it immune).
 static func vision_factor(player: Node) -> float:
-	return VISION_FACTOR if has_curse(player, Curse.GLOOM) else 1.0
+	return VISION_FACTOR if has_curse(player, Curse.GLOOM) and not MetaProgression.player_blind_immune(player) else 1.0
 
 
 ## Share of a fountain heal player gets (1.0 without DRY_FOUNTAINS).
@@ -105,30 +105,37 @@ static func get_available(player: Node) -> Array[Curse]:
 	return available
 
 
+## Translation keys (D-111): name and short effect text ("%s"/"%d" take the values below).
+const NAME_KEYS := {
+	Curse.FRAILTY: &"CURSE_FRAILTY",
+	Curse.HASTE: &"CURSE_HASTE",
+	Curse.GLOOM: &"CURSE_GLOOM",
+	Curse.DRY_FOUNTAINS: &"CURSE_DRY_FOUNTAINS",
+}
+const EFFECT_KEYS := {
+	Curse.FRAILTY: &"CURSE_FRAILTY_EFFECT",
+	Curse.HASTE: &"CURSE_HASTE_EFFECT",
+	Curse.GLOOM: &"CURSE_GLOOM_EFFECT",
+	Curse.DRY_FOUNTAINS: &"CURSE_DRY_FOUNTAINS_EFFECT",
+}
+
+
+## Curse name in the current language.
 static func get_curse_name(curse: int) -> String:
-	match curse:
-		Curse.FRAILTY:
-			return "Gebrechen"
-		Curse.HASTE:
-			return "Gehetzt"
-		Curse.GLOOM:
-			return "Düsternis"
-		Curse.DRY_FOUNTAINS:
-			return "Versiegte Quellen"
-	return ""
+	return Loc.t(NAME_KEYS[curse]) if NAME_KEYS.has(curse) else ""
 
 
-## Short effect text for the altar and the Tab overview.
+## Short effect text for the altar and the Tab overview, in the current language.
 static func get_curse_effect(curse: int) -> String:
 	match curse:
 		Curse.FRAILTY:
-			return "−%s Max-Herz" % _number(MAX_HEALTH_LOSS * 0.5)
+			return Loc.t(EFFECT_KEYS[curse], [_number(MAX_HEALTH_LOSS * 0.5)])
 		Curse.HASTE:
-			return "Gegner +%d %% Tempo" % roundi((ENEMY_SPEED_FACTOR - 1.0) * 100.0)
+			return Loc.t(EFFECT_KEYS[curse], [roundi((ENEMY_SPEED_FACTOR - 1.0) * 100.0)])
 		Curse.GLOOM:
-			return "Lichtkreis −%d %%" % roundi((1.0 - VISION_FACTOR) * 100.0)
+			return Loc.t(EFFECT_KEYS[curse], [roundi((1.0 - VISION_FACTOR) * 100.0)])
 		Curse.DRY_FOUNTAINS:
-			return "Brunnen heilen nur %d %%" % roundi(FOUNTAIN_HEAL_FACTOR * 100.0)
+			return Loc.t(EFFECT_KEYS[curse], [roundi(FOUNTAIN_HEAL_FACTOR * 100.0)])
 	return ""
 
 

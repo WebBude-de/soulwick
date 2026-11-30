@@ -13,7 +13,8 @@ extends Node2D
 ## "Frame 1 bzw. 6"). Gates and wall rifts use the
 ## arena wall art (WallBreach: enemy_gate_4f / wall_breach_6f). Without art a drawn placeholder.
 ## Floor sources stand at their pivot (where the enemy appears); wall sources sit on the edge between
-## wall and floor tile, local +y pointing into the room.
+## wall and floor tile, local +y pointing into the room. A sarcophagus also has a solid foot behind
+## its pivot (SOLID_FOOT), so nobody walks into or behind it.
 
 enum Phase { IDLE, WARN, OPEN, REST }
 
@@ -41,7 +42,22 @@ const COLORS := {
 ## Flat sources lie on the floor and draw below everything standing; graves and sarcophagi stand
 ## and sort by their foot line, a little behind the enemy that rises in front of them.
 const FLAT_KINDS: Array[int] = [SpawnSourceRules.Kind.PUDDLE, SpawnSourceRules.Kind.RIFT, SpawnSourceRules.Kind.VENT]
+## Characters sort by their body centre (Player.FEET_OFFSET above the feet), so standing art sorts
+## that much higher too; a grave by the foot of its stone at the top of the mound (the mound is flat:
+## a player standing on it is in front, playtest 15.10.2026 note 21). World px above the pivot
+## (TESTWERT).
 const STAND_SORT_LIFT := 3.0
+const FOOT_ABOVE_PIVOT := {SpawnSourceRules.Kind.GRAVE: 18.0}
+## Solid foot (width, depth in world px before the node's own scale; a champion's source is
+## bigger): a sarcophagus lies on the floor, its lid is the top face of the art (22x31 art px above
+## the pivot), so a player could walk into it and vanish behind it (bug report #a461e6ff). The foot
+## covers the lid and ends SOLID_PIVOT_GAP above the pivot: the enemy rises there without a body
+## (D-132) and its body (circle up to a quarter radius above its position) stays clear of the foot.
+## Graves, puddles, rifts and vents stay walkable. TESTWERTE
+const SOLID_FOOT := {SpawnSourceRules.Kind.SARCOPHAGUS: Vector2(44, 44)}
+const SOLID_PIVOT_GAP := 12.0
+## get_blocked_tile() of a source that took no navigation.
+const INVALID_TILE := Vector2i(-9999, -9999)
 ## Rest glimmer: brightness pulse of the art (no light of its own - the vision overlay draws a
 ## limited number of lights). TESTWERTE
 const GLIMMER_STRENGTH := 0.22
@@ -74,6 +90,10 @@ var uses := 0
 var quiet := false
 
 var _sprite: AnimatedSprite2D = null
+var _foot: StaticBody2D = null
+## Room tiles whose navigation the foot took (null if it took none) and that tile.
+var _foot_tiles: RoomTiles = null
+var _foot_tile := Vector2i.ZERO
 var _breach: WallBreach = null
 var _light: LightSource = null
 var _timeline: Tween = null
@@ -124,9 +144,12 @@ func _ready() -> void:
 		if FLAT_KINDS.has(kind):
 			z_index = -1
 		else:
-			# Sorts a hair behind an enemy standing on the pivot, so the enemy rises in front.
-			position.y -= STAND_SORT_LIFT
+			# Sorts at the foot line of the art (sort_lift); everything drawn moves back down. Times
+			# the node's scale (a champion's bigger source), so the art's pivot stays on the spot
+			# the enemy rises from.
+			position.y -= sort_lift() * scale.y
 		_build_sprite()
+		_build_foot()
 	_show_frame()
 
 
@@ -187,6 +210,12 @@ func play(start_delay: float, count: int) -> void:
 	_timeline.tween_callback(settle)
 
 
+## The tween of the current push (null before the first one). Tests and tools pause it and step it
+## by hand (Tween.custom_step), so the timeline does not depend on the frame times of the machine.
+func get_timeline() -> Tween:
+	return _timeline
+
+
 ## Puts enemy (already in the tree) into this source: hidden at the hold point for wait seconds,
 ## then it comes out (place: its turn at this source, queued enemies stand a little apart).
 ## room: the node the spot coordinates belong to (the SpawnSources node at the room origin).
@@ -207,7 +236,7 @@ func bring(enemy: Enemy, room: Node2D, wait: float, place: int) -> void:
 ## Warning: light, sound and the warning frames (grate rattles, wall cracks).
 func warn() -> void:
 	_set_phase(Phase.WARN, SpawnSourceRules.WARN_TIME)
-	Sfx.play_at(self, SpawnSourceRules.sound_for(kind), global_position, -3.0)
+	Sfx.play_at(self, SpawnSourceRules.sound_for(kind), get_pivot_global(), -3.0)
 	if _breach != null:
 		if kind == SpawnSourceRules.Kind.GATE:
 			_breach.rattle(SpawnSourceRules.WARN_TIME)
@@ -230,10 +259,10 @@ func open(first: bool) -> void:
 			_breach.lift(GATE_LIFT_TIME)
 		_breach.burst(first)
 		return
-	Burst.spawn(self, global_position, DUST_COLOR, 10, 80.0, 0.5, 3.0)
-	Burst.spawn(self, global_position, get_color(), 6, 60.0, 0.6, 2.5)
+	Burst.spawn(self, get_pivot_global(), DUST_COLOR, 10, 80.0, 0.5, 3.0)
+	Burst.spawn(self, get_pivot_global(), get_color(), 6, 60.0, 0.6, 2.5)
 	if first:
-		LightSource.flash(self, global_position, OPEN_FLASH_RADIUS, 0.3)
+		LightSource.flash(self, get_pivot_global(), OPEN_FLASH_RADIUS, 0.3)
 
 
 ## Rest after a push: rest frame, the light fades, the grate goes down.
@@ -314,8 +343,85 @@ func _build_sprite() -> void:
 	_sprite.offset = SpriteStrip.pivot_offset(frame_size, art["pivot"])
 	_sprite.scale = Vector2.ONE * SpriteStrip.PIXEL_SCALE
 	if not FLAT_KINDS.has(kind):
-		_sprite.position.y = STAND_SORT_LIFT
+		_sprite.position.y = sort_lift()
 	add_child(_sprite)
+
+
+## How far above its pivot a standing source sorts (world px): a hair behind an enemy rising on the
+## pivot, at the foot line of the stone for graves. Zero for flat and wall sources.
+func sort_lift() -> float:
+	if is_wall_source() or FLAT_KINDS.has(kind):
+		return 0.0
+	return Player.FEET_OFFSET.y + float(FOOT_ABOVE_PIVOT.get(kind, 0.0)) + STAND_SORT_LIFT
+
+
+## The pivot (where the enemy appears) in global coordinates.
+func get_pivot_global() -> Vector2:
+	return to_global(Vector2(0.0, sort_lift()))
+
+
+## Does this source block walking (SOLID_FOOT)?
+func is_solid() -> bool:
+	return _foot != null and is_instance_valid(_foot)
+
+
+## Centre of the solid foot in own coordinates: SOLID_PIVOT_GAP and half its depth above the pivot.
+func get_foot_center() -> Vector2:
+	var size: Vector2 = SOLID_FOOT.get(kind, Vector2.ZERO)
+	return Vector2(0.0, sort_lift() - SOLID_PIVOT_GAP - size.y * 0.5)
+
+
+## Room tile whose navigation the foot took (D-115), INVALID_TILE if none.
+func get_blocked_tile() -> Vector2i:
+	return _foot_tile if _foot_tiles != null else INVALID_TILE
+
+
+## The solid foot of a standing source (SOLID_FOOT): a static body like a DecoProp's, a drop shadow
+## at the foot line and no navigation on the room tile under it. Same on every peer (plan or the
+## champion's spot, no randomness).
+func _build_foot() -> void:
+	var size: Vector2 = SOLID_FOOT.get(kind, Vector2.ZERO)
+	if size == Vector2.ZERO:
+		return
+	_foot = StaticBody2D.new()
+	_foot.name = "Foot"
+	_foot.collision_layer = PhysicsLayers.WORLD
+	_foot.collision_mask = 0
+	_foot.position = get_foot_center()
+	var shape := RectangleShape2D.new()
+	shape.size = size
+	var collision := CollisionShape2D.new()
+	collision.shape = shape
+	_foot.add_child(collision)
+	add_child(_foot)
+	DropShadow.attach(self, size.x * 0.4, sort_lift() - 2.0)
+	_block_navigation()
+
+
+## Takes the navigation off the room tile under the foot's centre, so enemies path around it like
+## around a solid prop (D-115); given back when the source leaves. Only a free floor tile and never
+## the one its enemies rise on (they would start in a hole of the navigation); only a tile this
+## source blocked itself is given back. Nothing outside a room (tests).
+func _block_navigation() -> void:
+	var room := _room_node()
+	if room == null:
+		return
+	var tiles := room.get_node(^"Tiles") as RoomTiles
+	var tile := RoomTiles.local_to_tile(room.to_local(to_global(get_foot_center())))
+	if tile == RoomTiles.local_to_tile(room.to_local(get_pivot_global())):
+		return
+	if tiles.is_navigation_blocked(tile) or not tiles.is_walkable(tile):
+		return
+	tiles.set_navigation_blocked(tile, true)
+	_foot_tiles = tiles
+	_foot_tile = tile
+	tree_exiting.connect(_free_navigation, CONNECT_ONE_SHOT)
+
+
+func _free_navigation() -> void:
+	if _foot_tiles != null and is_instance_valid(_foot_tiles) and not _foot_tiles.is_queued_for_deletion():
+		_foot_tiles.set_navigation_blocked(_foot_tile, false)
+	_foot_tiles = null
 
 
 func _build_wall() -> void:
@@ -329,15 +435,24 @@ func _build_wall() -> void:
 
 ## Biome of the room when its walls are cave rock (the breach breaks a rock front), else empty.
 func _cave_biome() -> StringName:
+	var room := _room_node()
+	if room == null:
+		return &""
+	var tiles := room.get_node(^"Tiles") as RoomTiles
+	# The room may still hold its paint back (staged build): the look it will have.
+	if tiles.tile_set != null and tiles.is_terrain_planned() and tiles.get_planned_look() == RockTerrain.Look.CAVE:
+		return WallAutotile.biome_of(tiles.tile_set)
+	return &""
+
+
+## The nearest ancestor holding the room's RoomTiles as "Tiles" (the room), null outside a room.
+func _room_node() -> Node2D:
 	var node := get_parent()
 	while node != null:
-		var tiles := node.get_node_or_null("Tiles") as RoomTiles
-		if tiles != null:
-			if tiles.tile_set != null and tiles.is_terrain_drawn() and tiles.get_look() == RockTerrain.Look.CAVE:
-				return WallAutotile.biome_of(tiles.tile_set)
-			return &""
+		if node is Node2D and node.get_node_or_null(^"Tiles") is RoomTiles:
+			return node as Node2D
 		node = node.get_parent()
-	return &""
+	return null
 
 
 func _ensure_light() -> void:
@@ -348,6 +463,7 @@ func _ensure_light() -> void:
 	_light.flicker = 0.12
 	if &"color" in _light:
 		_light.set(&"color", get_color())
+	_light.position.y = sort_lift()
 	add_child(_light)
 
 
@@ -365,41 +481,38 @@ func _fade_light() -> void:
 func _draw() -> void:
 	if is_wall_source():
 		return
+	# Drawn at the pivot (the node sorts sort_lift above it). Pixel art (D-218, PixelDraw).
+	var floor_offset := Vector2(0.0, sort_lift())
 	var color := get_color()
 	if phase == Phase.WARN:
-		# Pulsing ring on the floor: readable even before the light has grown.
+		# Pulsing ring on the floor: readable even before the light has grown. Blinks in two steps.
 		var t := clampf(_phase_time / _phase_length, 0.0, 1.0)
-		var pulse := 0.5 + 0.5 * sin(_phase_time * 14.0)
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, RING_SQUASH))
-		draw_circle(Vector2.ZERO, RING_RADIUS * (0.7 + 0.3 * t), Color(color, 0.12 + 0.18 * t))
-		draw_arc(Vector2.ZERO, RING_RADIUS * (0.8 + 0.4 * t), 0.0, TAU, 28, Color(color, 0.35 + 0.4 * pulse), 2.0)
-		draw_set_transform(Vector2.ZERO)
+		var pulse := 1.0 if sin(_phase_time * 14.0) >= 0.0 else 0.0
+		var fill := RING_RADIUS * (0.7 + 0.3 * t)
+		var ring := RING_RADIUS * (0.8 + 0.4 * t)
+		PixelDraw.ellipse(self, floor_offset, Vector2(fill, fill * RING_SQUASH), Color(color, 0.12 + 0.18 * t))
+		PixelDraw.ellipse_ring(self, floor_offset, Vector2(ring, ring * RING_SQUASH), Color(color, 0.35 + 0.4 * pulse))
 	if _sprite == null:
-		_draw_placeholder(color)
+		_draw_placeholder(color, floor_offset)
 
 
-## Drawn stand-in while the art is missing.
-func _draw_placeholder(color: Color) -> void:
-	var glow := Color(color, 0.25 + _glimmer())
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, RING_SQUASH))
+## Drawn stand-in while the art is missing (pixel art, D-218).
+func _draw_placeholder(color: Color, floor_offset := Vector2.ZERO) -> void:
+	var glow := Color(color, PixelDraw.stepped(0.25 + _glimmer(), 4))
 	match kind:
 		SpawnSourceRules.Kind.GRAVE:
-			draw_circle(Vector2(0, -4), 22.0, Color("4a3d33"))
-			draw_set_transform(Vector2.ZERO)
-			draw_rect(Rect2(-9, -40 + STAND_SORT_LIFT, 18, 26), Color("6b6275"))
-			draw_rect(Rect2(-9, -40 + STAND_SORT_LIFT, 18, 3), Color("8d8498"))
-			draw_circle(Vector2(0, -6), 6.0, glow)
+			PixelDraw.ellipse(self, floor_offset + Vector2(0, -2), Vector2(22.0, 22.0 * RING_SQUASH), Color("4a3d33"))
+			PixelDraw.rect(self, Rect2(floor_offset + Vector2(-9, -40), Vector2(18, 26)), Color("6b6275"))
+			PixelDraw.rect(self, Rect2(floor_offset + Vector2(-9, -40), Vector2(18, 2)), Color("8d8498"))
+			PixelDraw.disc(self, floor_offset + Vector2(0, -6), 6.0, glow)
 		SpawnSourceRules.Kind.SARCOPHAGUS:
-			draw_set_transform(Vector2.ZERO)
-			draw_rect(Rect2(-24, -66 + STAND_SORT_LIFT, 48, 66), Color("4b4655"))
-			draw_rect(Rect2(-20, -62 + STAND_SORT_LIFT, 40, 58), Color("6b6275"))
-			draw_line(Vector2(0, -56 + STAND_SORT_LIFT), Vector2(0, -16 + STAND_SORT_LIFT), glow, 3.0)
+			PixelDraw.rect(self, Rect2(floor_offset + Vector2(-24, -66), Vector2(48, 66)), Color("4b4655"))
+			PixelDraw.rect(self, Rect2(floor_offset + Vector2(-20, -62), Vector2(40, 58)), Color("6b6275"))
+			PixelDraw.line(self, floor_offset + Vector2(0, -56), floor_offset + Vector2(0, -16), glow, 2)
 		SpawnSourceRules.Kind.PUDDLE:
-			draw_circle(Vector2.ZERO, 24.0, Color(color.darkened(0.55), 0.85))
-			draw_circle(Vector2(-4, -2), 12.0, glow)
+			PixelDraw.ellipse(self, floor_offset, Vector2(24.0, 24.0 * RING_SQUASH), Color(color.darkened(0.55), 0.85))
+			PixelDraw.ellipse(self, floor_offset + Vector2(-4, -1), Vector2(12.0, 12.0 * RING_SQUASH), glow)
 		_:
-			draw_set_transform(Vector2.ZERO)
 			var crack := PackedVector2Array([Vector2(-22, -4), Vector2(-10, 2), Vector2(-2, -5), Vector2(8, 3), Vector2(20, -2)])
-			draw_polyline(crack, Color("120d18"), 6.0)
-			draw_polyline(crack, glow, 2.0)
-	draw_set_transform(Vector2.ZERO)
+			PixelDraw.polyline(self, crack, Color("120d18"), 3)
+			PixelDraw.polyline(self, crack, glow, 1)

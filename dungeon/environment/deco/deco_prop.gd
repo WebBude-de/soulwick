@@ -1,6 +1,6 @@
 class_name DecoProp
 extends Node2D
-## One piece of decoration from a room plan (R1, D-120, docs/design/claude_design_antwort/02_grundrisse.md
+## One piece of decoration from a room plan (R1, D-120, docs/design/responses/02_grundrisse.md
 ## "Deko mit Absicht"): a fallen pillar, candles, a coffin, a drip from the ceiling, a niche in a
 ## wall front. tools/generate_room_templates.py writes these nodes into a template's Props and
 ## decides everything (item, place, offset, flip, which tiles it blocks), deterministically per
@@ -53,6 +53,13 @@ const ITEMS := {
 	&"group_large_1": {"path": "res://art/environment/deco/deco_group_large_%s_1.png", "frame": Vector2i(96, 64), "pivot": Vector2(48, 63), "layer": Layer.STANDING, "solid": Vector2(168, 30), "shadow": false},
 	&"group_large_2": {"path": "res://art/environment/deco/deco_group_large_%s_2.png", "frame": Vector2i(96, 64), "pivot": Vector2(48, 63), "layer": Layer.STANDING, "solid": Vector2(168, 30), "shadow": false},
 }
+## Decoration groups whose picture is a pool of water (the slime grotto's pond, deco_groups_<biome>.json
+## "Tümpel"): drawn as the rooms' own water (WaterArt) so every pool and puddle looks alike
+## (playtest 15.10.2026 note 13); biome -> item -> [centre, half axes] of the pond in the 64x48 frame
+## (art px, TESTWERTE, look). It stays solid like the group and lies flat on the floor.
+const WATER_GROUPS := {
+	&"slime_grotto": {&"group_3": [Vector2(32, 38), Vector2(28, 8.5)]},
+}
 ## Fog wisps drift this slowly (px per second, water_fog.json).
 const DRIFT_SPEED := 4.0
 ## Free-standing lights built as LightIsland (A3 ingredient look, LightQuery counts them).
@@ -77,6 +84,18 @@ const PLACEHOLDER := Color(0.42, 0.4, 0.46)
 ## Biome of the room (generator): the puddle's water palette (WaterArt), the decoration group's
 ## art and the colours of soft wall pieces.
 @export var biome: StringName = &""
+## Solid part of a decoration group along x (world px from the origin, as drawn unflipped; zero =
+## the item's whole footprint): the generator measures the art's standing parts, so flat bits beside
+## them (candles, bones, a puddle) do not block (playtest 15.10.2026, notes 22 and 24).
+@export var solid_span := Vector2.ZERO
+## Open gaps inside solid_span (one Vector2(x from, x to) each, world px from the origin as drawn
+## unflipped, west to east): the generator leaves a gap between two standing parts open when a
+## figure fits through it (bug report 23.10.2026 #9a693e5f, "Hier ist eine Hitbox wo man nicht
+## durchkommt").
+@export var solid_gaps := PackedVector2Array()
+
+## Delivered pictures by path, kept for the session (a few dozen small files).
+static var _loaded: Dictionary[String, Texture2D] = {}
 
 var sprite: Node2D = null
 var light: LightSource = null
@@ -107,13 +126,24 @@ func _ready() -> void:
 		light.position = Vector2(0, -float(data.get("light_y", 16.0)))
 		light.ground_offset = -light.position
 		add_child(light)
-	match int(data.get("layer", Layer.STANDING)):
+	var layer := int(data.get("layer", Layer.STANDING))
+	if is_water_group():
+		layer = Layer.FLOOR
+	match layer:
 		Layer.FLOOR:
 			z_index = FLOOR_Z
 		Layer.WALL:
 			z_index = WALL_Z
 		_:
-			SortLift.lift(self)
+			# Groups sort by the back of their solid foot (flat bits lie in front of it): a character
+			# beside the group whose feet are south of that line is drawn in front (playtest
+			# 15.10.2026, note 23).
+			SortLift.lift(self, Player.FEET_OFFSET.y + (footprint.y if String(item).begins_with("group_") else 0.0))
+
+
+## Is this a decoration group drawn as water (WATER_GROUPS)?
+func is_water_group() -> bool:
+	return WATER_GROUPS.has(biome) and (WATER_GROUPS[biome] as Dictionary).has(item)
 
 
 ## Is this a solid prop (blocks walking)?
@@ -133,7 +163,17 @@ static func has_item(id: StringName) -> bool:
 func _build_sprite(data: Dictionary) -> void:
 	var frame: Vector2i = data["frame"]
 	var frames: int = data.get("frames", 1)
-	var texture := _puddle_texture() if item == &"puddle" else _art_texture(data, frame * Vector2i(frames, 1))
+	var texture: Texture2D = null
+	if item == &"puddle":
+		texture = _puddle_texture()
+	elif is_water_group():
+		var pond: Array = WATER_GROUPS[biome][item]
+		texture = WaterArt.pond_strip(biome, absi(int(position.x) * 7 + int(position.y) * 13), frame, pond[0], pond[1])
+		frames = WaterArt.FRAMES
+		data = data.duplicate()
+		data["fps"] = WaterArt.FPS
+	else:
+		texture = _art_texture(data, frame * Vector2i(frames, 1))
 	var pivot: Vector2 = data["pivot"]
 	var art_scale: float = data.get("scale", 1.0)
 	if frames > 1 and still_frame < 0:
@@ -176,8 +216,26 @@ func _build_sprite(data: Dictionary) -> void:
 
 ## The item's picture: per-biome files (%s in the path) and soft wall pieces fitted to the rock.
 func _art_texture(data: Dictionary, size: Vector2i) -> Texture2D:
+	return _item_texture(data, size, biome)
+
+
+## Steps that load the pictures of every item a room of biome_id can show into the session caches
+## (DungeonManager idle warm-up, feedback 16.10.2026: the first rooms of a biome hitched on them).
+## The water drawn items (puddle, pond groups) are WaterArt's (WaterArt.warm_steps).
+static func warm_steps(biome_id: StringName) -> Array[Callable]:
+	var steps: Array[Callable] = []
+	for item_id: StringName in ITEMS:
+		var data: Dictionary = ITEMS[item_id]
+		if String(data["path"]).is_empty():
+			continue
+		var size: Vector2i = data["frame"] * Vector2i(int(data.get("frames", 1)), 1)
+		steps.append(func() -> void: _item_texture(data, size, biome_id))
+	return steps
+
+
+static func _item_texture(data: Dictionary, size: Vector2i, biome_value: StringName) -> Texture2D:
 	var path := String(data["path"])
-	var biome_id: StringName = biome if biome != &"" else &"crypt"
+	var biome_id: StringName = biome_value if biome_value != &"" else &"crypt"
 	if path.contains("%s"):
 		path = path % biome_id
 		if not ResourceLoader.exists(path):
@@ -195,15 +253,31 @@ func _build_body(footprint: Vector2, shadow := true) -> void:
 	body.name = "Body"
 	body.collision_layer = PhysicsLayers.WORLD
 	body.collision_mask = 0
-	var shape := RectangleShape2D.new()
-	shape.size = footprint
-	var collision := CollisionShape2D.new()
-	collision.shape = shape
-	collision.position = Vector2(0, -footprint.y * 0.5)
-	body.add_child(collision)
+	var parts: Array[Vector2] = [Vector2(-footprint.x * 0.5, footprint.x * 0.5)]
+	if solid_span != Vector2.ZERO:
+		parts = solid_parts(solid_span, solid_gaps)
+	for part in parts:
+		var shape := RectangleShape2D.new()
+		shape.size = Vector2(absf(part.y - part.x), footprint.y)
+		var collision := CollisionShape2D.new()
+		collision.shape = shape
+		collision.position = Vector2((part.x + part.y) * 0.5 * (-1.0 if flip else 1.0), -footprint.y * 0.5)
+		body.add_child(collision)
 	add_child(body)
 	if shadow:
 		DropShadow.attach(self, footprint.x * 0.4, -2.0)
+
+
+## The solid stretches of span (x from, x to, unflipped) without the gaps (solid_gaps).
+static func solid_parts(span: Vector2, gaps: PackedVector2Array) -> Array[Vector2]:
+	var parts: Array[Vector2] = []
+	var start := span.x
+	for gap in gaps:
+		if gap.x > start and gap.y < span.y:
+			parts.append(Vector2(start, gap.x))
+			start = gap.y
+	parts.append(Vector2(start, span.y))
+	return parts
 
 
 ## A small organic puddle in the biome's water palette (WaterArt), its shape from the position.
@@ -212,11 +286,16 @@ func _puddle_texture() -> Texture2D:
 	return WaterArt.puddle_strip(biome if biome != &"" else WaterArt.DEFAULT_BIOME, shape_seed)
 
 
-## The delivered file, or a flat placeholder of the same size.
+## The delivered file, or a flat placeholder of the same size. Files stay loaded for the session
+## (_loaded): a picture whose last room was freed is not read from disk again while the next room is
+## built (feedback 16.10.2026, hitch on entering a room).
 static func _texture(path: String, size: Vector2i) -> Texture2D:
+	if _loaded.has(path):
+		return _loaded[path]
 	if ResourceLoader.exists(path):
 		var texture := load(path) as Texture2D
 		if texture != null:
+			_loaded[path] = texture
 			return texture
 	var image := Image.create_empty(maxi(size.x, 1), maxi(size.y, 1), false, Image.FORMAT_RGBA8)
 	var top := floori(size.y / 3.0)

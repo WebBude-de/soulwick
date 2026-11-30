@@ -9,18 +9,23 @@ const EXPLOSION_TEXTURE: Texture2D = preload("res://art/effects/explosion_6f.png
 ## PLATZHALTER: the GDD does not specify the explosion radius of "Explosiver Treffer".
 const EXPLOSION_RADIUS := 48.0
 const EXPLOSION_KNOCKBACK := 120.0
-## Explosion art: the 45 px AOE radius matches the 96 px frame at scale 1.
+## Explosion art: the 45 px AOE radius matches the 96 px frame at scale 1. The art is shown at a whole
+## scale (WeaponFx.art_scale, D-218); the hit keeps EXPLOSION_RADIUS.
 const EXPLOSION_ART_RADIUS := 45.0
 const MAX_REMEMBERED_HIT_IDS := 512
-## TESTWERT (D-091): "Schild bei Tötung" only fills the shield up to this value,
+## TESTWERT (D-091, D-200): "Schild bei Tötung" only fills the shield up to this value,
 ## +KILL_SHIELD_CAP_PER_STACK per further stack, at most KILL_SHIELD_CAP_MAX.
-const KILL_SHIELD_CAP := 10.0
+## D-200: 10 -> 6 and max 20 -> 12 (playtest: 16 shield and full hearts after the first boss; the
+## kills of every room refilled the cap, so no hit before room 45 reached the hearts).
+const KILL_SHIELD_CAP := 6.0
 const KILL_SHIELD_CAP_PER_STACK := 2.0
-const KILL_SHIELD_CAP_MAX := 20.0
+const KILL_SHIELD_CAP_MAX := 12.0
 
 @export var upgrade_manager: UpgradeManager
 
 var player: Player = null
+## MP3: in a group game each player has their own effects; only hits of this player count.
+var only_own_hits := false
 
 var _pending_explosions: Array[Dictionary] = []
 var _exploded_hit_ids: Dictionary[int, bool] = {}
@@ -39,7 +44,10 @@ func _physics_process(_delta: float) -> void:
 
 
 func _on_enemy_damaged(enemy: Node2D, result: DamageResult, damage: DamageData) -> void:
-	if result.killed:
+	if only_own_hits and (player == null or damage.source != player):
+		return
+	# Boss minions give no on-kill rewards (D-199), else killing adds refills shield and health mid-fight.
+	if result.killed and result.grants_kill_rewards:
 		_grant_kill_rewards()
 	if damage.origin != DamageData.Origin.PRIMARY or upgrade_manager == null:
 		return
@@ -62,7 +70,7 @@ func _explode(explosion: Dictionary) -> void:
 	damage.hit_id = DamageData.next_hit_id()
 	var center: Vector2 = explosion["center"]
 	AreaDamage.apply(self, center, EXPLOSION_RADIUS, PhysicsLayers.ENEMY_HURTBOX, damage, EXPLOSION_KNOCKBACK)
-	var art_scale := EXPLOSION_RADIUS / EXPLOSION_ART_RADIUS
+	var art_scale := WeaponFx.art_scale(EXPLOSION_RADIUS, EXPLOSION_ART_RADIUS)
 	SpriteStrip.spawn_effect(self, center, EXPLOSION_TEXTURE, Vector2i(96, 96), 14.0, Vector2(48, 48), Vector2(art_scale, art_scale))
 	LightSource.flash(self, center, EXPLOSION_RADIUS * 2.2, 0.35)
 	Burst.spawn(self, center, Color(1.0, 0.6, 0.2), 14, 160.0)

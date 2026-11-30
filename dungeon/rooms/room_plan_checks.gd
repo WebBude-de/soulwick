@@ -1,6 +1,6 @@
 class_name RoomPlanChecks
 extends RefCounted
-## The rules of a built plan room (R1, D-120, docs/design/claude_design_antwort/02_grundrisse.md),
+## The rules of a built plan room (R1, D-120, docs/design/responses/02_grundrisse.md),
 ## checked on the room itself: on a template that is only instantiated (unit tests) as well as on a
 ## live room of a run (smoke test). tools/generate_room_templates.py checks the same rules on the
 ## plan before it writes a template; this is the second line, after door plans, branch doors and
@@ -11,9 +11,16 @@ extends RefCounted
 ##   - no decoration, no floor source on a tile that is the only way (articulation point);
 ##   - spike traps only with a reason: a chest close by or a side passage;
 ##   - no one-tile slots between two solid or unwalkable things (rock, wall, abyss), no wall front
-##     right above an abyss (M1, playtest 14.10.2026); bridges are ways on purpose;
+##     right above an abyss (M1, playtest 14.10.2026); bridges are ways on purpose; the floor ring
+##     around a half-high plateau may be one tile wide (D-205, CR6);
+##   - no wall front beside an abyss, no abyss touching another abyss or rock only at a corner
+##     (playtest 15.10.2026);
 ##   - every wall torch (plan torches and door torches) hangs fully on one wall front, nothing of it
 ##     below the front in the floor (M1, playtest 15.10.2026).
+##   - height (M3, HeightLayout): stairs and ladders in the cliff row, plateaus of two rows at least,
+##     none over an abyss or water, every plateau surface reached from the entrance over its stairs or
+##     ladder (players), never across an edge; floor sources and guards on a plateau only where
+##     enemies get up and down (stairs, M3b, D-189).
 ## problems() returns readable lines, empty = fine.
 
 ## Rows of a door lane that stay free (generator DOOR_LANE_ROWS).
@@ -93,6 +100,54 @@ static func problems(room: Node) -> Array[String]:
 			result.append("trap at %s without a reason" % tile)
 	result.append_array(slot_problems(tiles))
 	result.append_array(torch_problems(room))
+	result.append_array(height_problems(tiles))
+	result.append_array(height_enemy_problems(room, tiles))
+	return result
+
+
+## Rules of the two levels (M3): the layout itself and every surface tile reached on foot.
+static func height_problems(tiles: RoomTiles) -> Array[String]:
+	var result: Array[String] = []
+	if not tiles.has_height():
+		return result
+	var layout := tiles.get_height_layout()
+	var pits: Dictionary[Vector2i, bool] = {}
+	for tile in tiles.get_pit_tiles():
+		pits[tile] = true
+	var water: Dictionary[Vector2i, bool] = {}
+	for tile in tiles.get_water_tiles():
+		water[tile] = true
+	result.append_array(layout.problems(pits, water))
+	var reached := tiles.get_height_reachable_tiles()
+	var surface: Array[Vector2i] = []
+	surface.assign(layout.surface.keys())
+	surface.sort()
+	for tile in surface:
+		if not reached.has(tile):
+			result.append("plateau surface %s not reached from the entrance" % tile)
+			break
+	return result
+
+
+## Floor sources and guard markers on a plateau surface (M3b, D-189): enemies come out there, so the
+## surface must be reached over stairs (a ladder island stays a safe island for players).
+static func height_enemy_problems(room: Node, tiles: RoomTiles) -> Array[String]:
+	var result: Array[String] = []
+	if not tiles.has_height():
+		return result
+	var layout := tiles.get_height_layout()
+	var spots: Array[Vector2i] = []
+	spots.assign(floor_source_tiles(room).keys())
+	var objectives := room.get_node_or_null(^"Objectives")
+	if objectives != null:
+		for marker in objectives.get_children():
+			if marker is Marker2D and StringName(marker.get_meta(&"objective_kind", &"")) == &"guard":
+				spots.append(marker.get_meta(&"tile", RoomTiles.local_to_tile(marker.position)))
+	spots.sort()
+	var reached := tiles.get_height_reachable_tiles(true)
+	for tile in spots:
+		if layout.surface.has(tile) and not reached.has(tile):
+			result.append("enemy source or guard %s on a plateau without stairs" % tile)
 	return result
 
 
@@ -146,16 +201,57 @@ static func slot_problems(tiles: RoomTiles) -> Array[String]:
 	var result: Array[String] = []
 	var floor_mask := tiles.get_floor_mask()
 	var floor_rect := Rect2i(Vector2i.ZERO, tiles.room_size)
+	# A half-high plateau beside a way reads as a step, not as a wall (D-205: one tile of floor to
+	# the rock is enough): it closes no slot.
+	var open := floor_mask.duplicate()
+	if tiles.has_height():
+		open.merge(tiles.get_height_layout().get_height_tiles())
 	for tile: Vector2i in floor_mask:
 		if not floor_rect.has_point(tile) or tiles.is_pit(tile) or tiles.is_bridge(tile):
 			continue
-		if _closed(tiles, floor_mask, tile + Vector2i.LEFT) and _closed(tiles, floor_mask, tile + Vector2i.RIGHT):
+		if _closed(tiles, open, tile + Vector2i.LEFT) and _closed(tiles, open, tile + Vector2i.RIGHT):
 			result.append("one-tile slot at %s (west/east)" % tile)
-		elif _closed(tiles, floor_mask, tile + Vector2i.UP) and _closed(tiles, floor_mask, tile + Vector2i.DOWN):
+		elif _closed(tiles, open, tile + Vector2i.UP) and _closed(tiles, open, tile + Vector2i.DOWN):
 			result.append("one-tile slot at %s (north/south)" % tile)
 	for pit in tiles.get_pit_tiles():
 		if not floor_mask.has(pit + Vector2i.UP):
 			result.append("wall front right above the abyss at %s" % pit)
+	result.append_array(abyss_problems(tiles))
+	return result
+
+
+## Clean abyss edges (playtest 15.10.2026, notes 3, 5 and 6): no wall front beside an abyss tile,
+## and an abyss never touches another abyss or rock only at a corner (two rims pinched into one
+## point). The abyss of the plan (pit_rects with their bridges); holes made at runtime come and go.
+## Same rule as abyss_contact_problem in tools/generate_room_templates.py.
+static func abyss_problems(tiles: RoomTiles) -> Array[String]:
+	var result: Array[String] = []
+	var floor_mask := tiles.get_floor_mask()
+	var runtime: Dictionary[Vector2i, bool] = {}
+	for tile in tiles.get_runtime_pit_tiles():
+		runtime[tile] = true
+	var abyss: Dictionary[Vector2i, bool] = {}
+	for tile in tiles.get_pit_tiles():
+		if not runtime.has(tile):
+			abyss[tile] = true
+	var bridges: Dictionary[Vector2i, bool] = {}
+	for tile in tiles.get_bridge_tiles():
+		abyss[tile] = true
+		bridges[tile] = true
+	for tile: Vector2i in abyss:
+		if not bridges.has(tile):
+			for side: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT]:
+				if WallAutotile.is_front(tile + side, floor_mask):
+					result.append("wall front beside the abyss at %s" % tile)
+		for d: Vector2i in [Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(1, 1)]:
+			var a := tile + Vector2i(d.x, 0)
+			var b := tile + Vector2i(0, d.y)
+			if abyss.has(a) or abyss.has(b) or not floor_mask.has(a) or not floor_mask.has(b):
+				continue
+			if abyss.has(tile + d):
+				result.append("abyss tiles %s and %s touch only at a corner" % [tile, tile + d])
+			elif not floor_mask.has(tile + d):
+				result.append("abyss at %s touches rock %s only at a corner" % [tile, tile + d])
 	return result
 
 

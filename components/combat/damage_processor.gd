@@ -2,6 +2,8 @@ class_name DamageProcessor
 extends RefCounted
 ## Single authority that turns a raw hit into shield and HP loss for players and enemies alike (D-018).
 ## Order: blocked check -> round once to 0.5 -> shield first -> HP.
+## Height (M3): a melee hit between two levels (plateau and ground) is blocked like an
+## invulnerable target (HeightRules.blocks_hit); shots and explosions cross levels.
 
 const DAMAGE_STEP := 0.5
 const MIN_DAMAGE := 0.5
@@ -25,11 +27,13 @@ static func shield_portion(amount: float, shield_value: float) -> float:
 
 static func process_hit(damage: DamageData, health: HealthComponent, shield: ShieldComponent, is_blocked: bool) -> DamageResult:
 	var result := DamageResult.new()
-	if is_blocked or health == null or health.is_dead():
+	if is_blocked or health == null or health.is_dead() or HeightRules.blocks_hit(damage, health.get_parent()):
 		result.blocked = true
 		return result
 
-	result.amount = round_damage(damage.amount)
+	# Talents of the attacker against this target (Schildbrecher, KE6): one factor, rounded once.
+	var source: Node = damage.source if is_instance_valid(damage.source) else null
+	result.amount = round_damage(damage.amount * TalentEffects.target_multiplier(source, health.get_parent()))
 	if result.amount <= 0.0:
 		return result
 

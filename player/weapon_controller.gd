@@ -81,13 +81,16 @@ const AMBUSH_WINDOW := 0.5
 @export var starting_weapon: WeaponData
 ## Hurtbox layer(s) this controller's attacks can hit (default: enemy_hurtbox).
 @export_flags_2d_physics var target_hurtbox_mask := 16
-## Reads the special_attack action itself (gated by the owning Player's dash/stun state).
+## Reads the special action from input itself (gated by the owning Player's dash/stun state).
 @export var handle_special_input := true
 
 ## Normalized aim direction, updated by the owner every physics frame.
 var aim_direction := Vector2.RIGHT
 ## Run-wide upgrades; null outside the dungeon (village) means base values.
 var upgrades: UpgradeManager = null
+## Commands of the owning player (MP1), set by the Player; null = no special input (standalone
+## controllers in tests). Never reads Input directly.
+var input: PlayerInput = null
 
 var _slots: Array[WeaponData] = [null, null]
 var _active_slot := 0
@@ -139,7 +142,7 @@ func _physics_process(delta: float) -> void:
 		_ambush_left = AMBUSH_WINDOW
 	else:
 		_ambush_left = maxf(0.0, _ambush_left - delta)
-	if handle_special_input and _owner_can_attack() and Input.is_action_pressed(&"special_attack"):
+	if handle_special_input and input != null and _owner_can_attack() and input.is_pressed(PlayerInput.SPECIAL):
 		request_special()
 
 
@@ -201,20 +204,35 @@ func equip_weapon(weapon: WeaponData, slot: int) -> bool:
 	_slots[slot] = weapon
 	_special_cooldowns[slot] = 0.0
 	weapon_changed.emit(slot, weapon)
-	EventBus.weapon_changed.emit(slot, weapon)
+	if _is_local_owner():
+		EventBus.weapon_changed.emit(slot, weapon)
 	return true
 
 
 func switch_weapon() -> bool:
-	var next_slot := (_active_slot + 1) % MAX_WEAPON_SLOTS
-	if _slots[next_slot] == null:
+	return set_active_slot((_active_slot + 1) % MAX_WEAPON_SLOTS)
+
+
+## Makes slot the active one (no effect if it already is or holds no weapon). Group games set the
+## active slot of a remote player's copy with this (state from its owner's machine, never a replayed
+## toggle), so every copy holds the weapon its owner holds.
+func set_active_slot(slot: int) -> bool:
+	if slot < 0 or slot >= MAX_WEAPON_SLOTS or slot == _active_slot or _slots[slot] == null:
 		return false
 	cancel_attack()
 	reset_combo()
-	_active_slot = next_slot
+	_active_slot = slot
 	active_slot_changed.emit(_active_slot)
-	EventBus.weapon_changed.emit(_active_slot, _slots[_active_slot])
+	if _is_local_owner():
+		EventBus.weapon_changed.emit(_active_slot, _slots[_active_slot])
 	return true
+
+
+## Global weapon events (EventBus) belong to the player at this machine; copies of remote players
+## (group game) change their weapons silently. Standalone controllers (tests) count as local.
+func _is_local_owner() -> bool:
+	var player := get_parent() as Player
+	return player == null or player.is_local
 
 
 ## A swing is active or a slam/nova is still winding up.
@@ -224,7 +242,7 @@ func is_attacking() -> bool:
 
 func request_attack() -> bool:
 	var weapon := get_active_weapon()
-	if weapon == null or _cooldown_left > 0.0 or is_attacking():
+	if weapon == null or _cooldown_left > 0.0 or is_attacking() or not _owner_is_armed():
 		return false
 	_cooldown_left = StatCalculator.attack_cooldown(get_effective_attack_rate(weapon))
 	match weapon.weapon_type:
@@ -241,7 +259,7 @@ func request_attack() -> bool:
 ## Right mouse ability of the active weapon. Blocked while a swing/slam runs or on cooldown.
 func request_special() -> bool:
 	var weapon := get_active_weapon()
-	if weapon == null or not is_special_ready(_active_slot) or is_attacking():
+	if weapon == null or not is_special_ready(_active_slot) or is_attacking() or not _owner_is_armed():
 		return false
 	_special_cooldowns[_active_slot] = weapon.special_cooldown
 	_cooldown_left = maxf(_cooldown_left, SPECIAL_RECOVERY)
@@ -315,20 +333,26 @@ func is_ambush_active() -> bool:
 # --- Effective values (shared by attacks and UI) ---
 
 ## context_multiplier: situational multipliers such as finisher or special (D-019).
+## Talents (KE6) add their percent next to the forge bonus and their situational factor
+## (Ausweichkunst) to the context multiplier; neutral for a player without talents.
 func get_effective_damage(weapon: WeaponData, context_multiplier := 1.0) -> float:
+	var owner_player := get_parent()
 	return StatCalculator.compute_raw_damage(
 		weapon.base_damage,
 		_modifier(UpgradeData.Effect.DAMAGE_FLAT, weapon),
-		_modifier(UpgradeData.Effect.DAMAGE_PERCENT, weapon) + MetaProgression.get_damage_bonus(),
-		context_multiplier)
+		_modifier(UpgradeData.Effect.DAMAGE_PERCENT, weapon) + get_meta_damage_bonus(weapon)
+			+ TalentEffects.damage_bonus(owner_player, weapon.tags),
+		context_multiplier * TalentEffects.attack_multiplier(owner_player))
 
 
+## The special with the forge's factor from level III on (KE4, MetaProgression.player_special_factor).
 func get_effective_special_damage(weapon: WeaponData) -> float:
-	return get_effective_damage(weapon, weapon.special_damage_multiplier)
+	return get_effective_damage(weapon, weapon.special_damage_multiplier * MetaProgression.player_special_factor(get_parent(), weapon))
 
 
 func get_effective_attack_rate(weapon: WeaponData) -> float:
-	return StatCalculator.compute_attack_rate(weapon.attack_rate, 0.0, _modifier(UpgradeData.Effect.ATTACK_RATE_PERCENT, weapon))
+	return StatCalculator.compute_attack_rate(weapon.attack_rate, 0.0,
+		_modifier(UpgradeData.Effect.ATTACK_RATE_PERCENT, weapon) + TalentEffects.attack_rate_bonus(get_parent(), weapon.tags))
 
 
 func get_effective_projectile_speed(weapon: WeaponData) -> float:
@@ -360,6 +384,16 @@ func get_nova_radius(weapon: WeaponData) -> float:
 	return get_effective_aoe_radius(weapon) * NOVA_RADIUS_MULTIPLIER
 
 
+## Forge bonus of weapon ("Waffe schmieden", KE4): from the forge snapshot stored at this player
+## (MetaProgression.apply_forge_snapshot - solo the own save, in a quick game the host puts each
+## player's lobby snapshot on that player's copy, guild runs none). So the host never adds its own
+## save to the other players' attacks (D-081). weapon null = the active weapon (spells).
+func get_meta_damage_bonus(weapon: WeaponData = null) -> float:
+	if weapon == null:
+		weapon = get_active_weapon()
+	return MetaProgression.player_weapon_damage_bonus(get_parent(), weapon)
+
+
 func _modifier(effect: UpgradeData.Effect, weapon: WeaponData) -> float:
 	if upgrades == null:
 		return 0.0
@@ -370,13 +404,23 @@ func _owner_can_attack() -> bool:
 	var player := get_parent() as Player
 	if player == null:
 		return true
-	return player.is_alive() and not player.is_dashing() and not player.is_stunned() and LanternCarry.can_attack(player)
+	return player.is_alive() and player.is_armed() and not player.is_dashing() and not player.is_stunned() \
+		and LanternCarry.can_attack(player)
+
+
+## An unarmed owner (the village, #80c94d8c) never attacks, whoever asks. Standalone controllers
+## (tests) count as armed.
+func _owner_is_armed() -> bool:
+	var player := get_parent() as Player
+	return player == null or player.is_armed()
 
 
 # --- Regular attacks ---
 
 func _create_damage(weapon: WeaponData, context_multiplier := 1.0, extra_tag: StringName = &"") -> DamageData:
 	var damage := DamageData.new()
+	if extra_tag == &"special":
+		context_multiplier *= MetaProgression.player_special_factor(get_parent(), weapon)
 	damage.amount = get_effective_damage(weapon, context_multiplier)
 	damage.source = get_parent()
 	damage.tags.assign(weapon.tags)
@@ -446,14 +490,20 @@ func _start_swing(weapon: WeaponData, radius: float, angle_degrees: float, damag
 		_swing_effect.visible = false
 		return
 
-	var radius_scale := radius / SWING_ART_RADIUS
-	var arc_scale := angle_degrees / SWING_ART_ANGLE
-	_swing_effect.scale = Vector2(radius_scale, radius_scale * arc_scale)
+	_swing_effect.scale = swing_art_scale(radius, angle_degrees)
 	_swing_effect.flip_v = aim_direction.x < 0.0
 	_swing_effect.modulate = weapon.effect_color
 	_swing_effect.visible = true
 	_swing_effect.frame = 0
 	_swing_effect.play(&"default")
+
+
+## Scale of the swing art for a swing of radius (px) over angle_degrees: reach and width of the
+## crescent each rounded to a whole number (D-218, FS2c: the art's pixels stay whole and even). Only
+## the picture; the hit polygon keeps the exact radius and angle.
+static func swing_art_scale(radius: float, angle_degrees: float) -> Vector2:
+	var reach := radius / SWING_ART_RADIUS
+	return Vector2(PixelDraw.whole_scale(reach), PixelDraw.whole_scale(reach * angle_degrees / SWING_ART_ANGLE))
 
 
 ## Hammer: wind-up, then one primary area hit in front of the player (one hit ID, D-020).
@@ -642,7 +692,7 @@ func _on_swing_hit_landed(_hurtbox: Hurtbox, _result: DamageResult) -> void:
 func _on_backstab_landed(hurtbox: Hurtbox) -> void:
 	var parent := _get_projectile_parent()
 	Burst.spawn(parent, hurtbox.global_position, Color(1.0, 0.25, 0.3), 10, 140.0, 0.3, 3.0)
-	DamageNumber.spawn_text(parent, hurtbox.global_position + Vector2(0, -48), "Hinterhalt!", Color(1.0, 0.4, 0.45))
+	DamageNumber.spawn_status(parent, hurtbox.global_position + Vector2(0, -48), &"STATUS_AMBUSH", Color(1.0, 0.4, 0.45))
 
 
 static func _build_swing_polygon(radius: float, arc: float) -> PackedVector2Array:

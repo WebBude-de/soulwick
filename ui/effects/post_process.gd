@@ -58,6 +58,7 @@ func bind_player(player: Player) -> void:
 	player.blinded.connect(blind)
 	player.stunned.connect(stun)
 	player.died.connect(_on_player_died)
+	player.revived.connect(_on_player_revived)
 
 
 ## Clears every effect (new player, world change).
@@ -124,10 +125,14 @@ func _process(delta: float) -> void:
 	_rect.visible = active
 	if not active:
 		return
-	var screen := get_viewport().get_visible_rect().size
+	# Portrait mode (D-182) scales and shifts the whole canvas: the game picture is the visible
+	# rect, so screen size and focus are taken in its units (identity in landscape).
+	var xf := get_viewport().get_final_transform()
+	var screen := Vector2(get_viewport().size) / xf.get_scale()
 	var focus := screen * 0.5
 	if _player != null and is_instance_valid(_player) and _player.is_inside_tree():
 		focus = get_viewport().get_canvas_transform() * _player.global_position
+		focus += Vector2(0.0, xf.origin.y / xf.get_scale().y)
 	_material.set_shader_parameter(&"screen_size", screen)
 	_material.set_shader_parameter(&"focus", focus)
 	_material.set_shader_parameter(&"chroma", _chroma)
@@ -159,11 +164,18 @@ func _disconnect_player(player: Player) -> void:
 		player.stunned.disconnect(stun)
 	if player.died.is_connected(_on_player_died):
 		player.died.disconnect(_on_player_died)
+	if player.revived.is_connected(_on_player_revived):
+		player.revived.disconnect(_on_player_revived)
 
 
 func _on_player_hit(result: DamageResult, _damage: DamageData) -> void:
 	if result.is_effective():
 		hit_pulse(1.0)
+
+
+## Up again after being downed (MP3): the colour comes back.
+func _on_player_revived() -> void:
+	_desaturate_target = 0.0
 
 
 func _on_player_died() -> void:

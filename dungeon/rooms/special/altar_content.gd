@@ -1,7 +1,7 @@
 extends SpecialContent
 ## Extra upgrade: one free choice out of up to three available upgrades.
-## In a third of these rooms (SpecialTable.pact_chance) a pact altar stands instead (KONZEPT_RAEUME
-## §6.2): the player takes the normal extra upgrade or seals a pact, an upgrade from a better offer
+## In a third of these rooms (SpecialTable.pact_chance) a pact altar stands instead (D-102,
+## D-112): the player takes the normal extra upgrade or seals a pact, an upgrade from a better offer
 ## (more cards, one stack more) against a curse for the rest of the run. The altar shows the price
 ## before the choice. Curses lie on the player who seals the pact (PlayerCurses, co-op: only them).
 ## Every player chooses once. take_choice() decides, choice_taken carries it to the effects.
@@ -17,8 +17,8 @@ const PACT_STACKS := 2
 const PACT_COLOR := Color(0.75, 0.5, 1.0)
 const PACT_LIGHT_RADIUS := 150.0
 ## Short explanation line for the first-time explanation of the pact altar, built centrally by UX2
-## (D-110); the altar itself shows none.
-const PACT_INTRO_TEXT := "Ein Pakt gibt ein stärkeres Upgrade – und einen Fluch bis zum Ende des Runs. Das gewöhnliche Upgrade kostet nichts."
+## (D-110); the altar itself shows none. Translation key (D-111).
+const PACT_INTRO_KEY := &"ROOM_PACT_INTRO"
 
 ## -1 = roll with the dungeon RNG, 0 = normal altar, 1 = pact altar (tests, screenshots).
 var forced_pact := -1
@@ -32,7 +32,8 @@ var _chosen: Dictionary[int, bool] = {}
 var _choosing := false
 
 
-func _on_setup() -> void:
+## Pact or plain altar is rolled when the room is prepared: the altar stands there before anyone enters.
+func _on_prepare() -> void:
 	if forced_pact >= 0:
 		is_pact = forced_pact == 1
 	else:

@@ -1,249 +1,285 @@
-# ROADMAP – Meilensteine und Definition of Done
+# ROADMAP Release 1.0 – von der Demo zur Vollversion
 
-> **Stand der Informationen:** 13.10.2026, Repository-Angaben aktualisiert am 15.10.2026 · **Planquelle:** Überarbeitetes GDD Master 1.0, Kapitel 15–16.  
-> **Einordnung:** MVP und Endlos-Ausbau, fast fertig. Die laufende Arbeit steht in [ROADMAP_AUSBAU.md](ROADMAP_AUSBAU.md); Überblick aller Roadmaps: [README.md](README.md).  
-> **Wichtig:** Abgehakt = lokal umgesetzt und automatisch geprüft (13.10.2026). Teamabnahme im echten Repository steht noch aus. Der von ChatGPT erstellte Testprototyp zählt ausdrücklich **nicht** als Fortschritt des echten Teamprojekts.
+> **Stand:** 03.11.2026 · **Einzige Roadmap des Spiels** (D-193): ersetzt die früheren Roadmaps für Ausbau, Multiplayer, Crossplay und KI-Boss. Die Demo ist durch; jetzt kommt die Vollversion. Was und warum: [KONZEPT.md](KONZEPT.md) (D-194) · Ziel und Zielgruppe: [PRODUKT.md](PRODUKT.md) · Grafik: [SPRITES_V13.md](design/sprites/SPRITES_V13.md).
+> **Plattform:** Server, Website und Admin-Panel haben ihre Roadmap im Repo `soulwick-platform` (`docs/ROADMAP.md`); Plattform-Pakete hier (KF3, KF5, KF8, KF11, Teile von KI und WK6) trägt der Orchestrator dort ein, Verträge in `packages/contracts` immer zuerst.
+> **Leseregel:** Jedes Paket ist für **einen** Fach-Agenten geschnitten und nennt seine Dateien. Abgehakt wird nur mit Nachweis (Tests grün, Datum) und dann als eine Zeile in „Erledigt“ (D-178). `OFFEN` = nicht entschieden, „Vorschlag“ = braucht eine Bestätigung. Paket-IDs aus den alten Roadmaps (MP, CP, KF, KI, WK, LK, PA) bleiben gleich, weil Code, Plattform-Roadmap und D-Einträge darauf verweisen.
 
-## 1. Aktueller Stand – nur verifizierte Fakten
+## Nordstern
 
-| Bereich | Status | Begründung / nächster Schritt |
+Soulwick ist das Pixel-Roguelite, in das du mit Freunden reinrennst – jeder Run anders, jeder Boss ein Clip (D-173). **Neu für die Vollversion:** Jeder Run ist eine Wette (rein, plündern, raus), du wirst mit jedem Level stärker und die Welt mit dir, und Flint zeigt dir alles.
+
+**Vorrang-Regel:** Bereich A geht vor, weil ohne ihn der Rest keinen Sinn ergibt. Danach gilt: Was **Koop**, **Clips** oder dem **Einstieg in einer Minute** dient, geht vor. Wollen zwei Pakete dieselbe Datei, bekommt sie das frühere Paket in dieser Datei; die Plattform läuft jederzeit parallel.
+
+## Die vier Bereiche
+
+| Bereich | Inhalt | Zum Release |
 | --- | --- | --- |
-| Zielbild / Anforderungen | **Dokumentiert** | GDD Master 1.0 vom 10.10.2026 ist konsolidierte, verbindliche Basis. |
-| Architekturprinzipien | **Dokumentiert** | Godot 4, vier Kern-Autoloads, Zuständigkeiten, Drei-Raum-Streaming und Schnittstellenregeln beschlossen. |
-| Team-Repository | **Vorhanden** | Privates GitHub-Repo `WebBude-de/soulwick` (ersetzt das ursprünglich geplante GitLab); Branch `dev` lokal angelegt, erster Push steht an (15.10.2026). |
-| Godot-Grundprojekt im echten Repo | **Nicht verifiziert** | Ein leeres Godot-Projekt auf `dev` war als nächster Schritt vorgesehen. Aktueller Commit-/Buildstand ist hier nicht einsehbar. |
-| Gameplay-Systeme im echten Repo | **Nicht verifiziert** | Keine Implementierung wird allein wegen des GDD oder eines ChatGPT-Prototyps als fertig betrachtet. |
-| Tests / spielbarer MVP | **Nicht verifiziert** | Build, automatische Tests und Spielbarkeit müssen im echten Teamprojekt geprüft werden. |
-| Economy-/Dorf-Balance | **OFFEN** | Bewusst später im Team zu entscheiden; keine erfundenen Preise/Gold-Drops. |
-| Lokales Godot-Projekt (`soulwick/`) | **Implementiert, lokal automatisch getestet** (13.10.2026) | M0–M6 umgesetzt, in Godot 4.7.2 geprüft. Noch **nicht im Team-Repo**, Teamabnahme offen. Nächster Schritt: Push nach GitHub, Pull Request nach `dev`, Review. |
-| Economy-/Boss-Werte | **PLATZHALTER** | Spielbare Vorschläge D-055 … D-061, zentral änderbar; Teamentscheidung ausstehend. |
+| **A – Kern-Umbau** | Extraktion, Gefahrenstufe und Rang, Level mit Talentpunkten, drei Säulen im Dorf (Schmiede, Handelsposten, Zuhause), Zauber, weniger Kristalle, Flint als Begleiter und Erklärer, Kosmetik und Deko | ja, alles außer WK3, WK4 |
+| **B – Online und Release-Technik** | Konto, Anmeldung, Cloud-Save, Koop-Abnahme, Gilden, Ranglisten, Steam, Stores, Käufe, Produktion | ja, alles außer CP6 |
+| **C – Inhalt und Feinschliff** | Rest der Räume (Fehler, L-Pläne, Koop-Räume), Seitenansicht 2.0 (Sprungprobe und Sturmlauf), Sprachen und Optionen, moderner Look, Musik, Grafik-Einbau, Balance-Endabnahme | Räume-Rest, Seitenansicht 2.0, Sprachen, BA1; Look ist kein Tor |
+| **D – Zum Schluss** | KI-Bosse „Traumweber“, danach Party-Modus | **KI-Bosse ja** (Projektmitglied 22.10.2026, D-179), Party-Modus nach dem Release |
 
-### Lokaler Prüfstand (13.10.2026, Godot 4.7.2)
+## Regeln für jedes Paket
 
-| Prüfung | Befehl | Ergebnis |
+1. Vorher lesen: [AGENTS.md](../AGENTS.md), [KONZEPT.md](KONZEPT.md) (der genannte Abschnitt), die genannten D-Einträge, [ARCHITECTURE.md](ARCHITECTURE.md); für Räume [RAEUME.md](RAEUME.md), für Netzcode [MULTIPLAYER.md](MULTIPLAYER.md), für Texte [SPRACHEN.md](SPRACHEN.md).
+2. Zahlen als Konstanten oder `@export` mit Kommentar `TESTWERT`, Gewichte und Kataloge als `.tres`.
+3. Jeder Spielertext über Übersetzungsschlüssel (en + de), neue Begriffe zuerst ins [GLOSSAR.md](GLOSSAR.md).
+4. Neue Felder im Spielstand oder am Konto bekommen im selben Paket ihre Mischregel (KONZEPT §10) und eine Migration mit Test.
+5. **Grafik fehlt? Jederzeit melden:** Briefing-Zeile in [SPRITES_V13.md](design/sprites/SPRITES_V13.md) Teil C (Datei, Größe, Frames, Beschreibung, Ablage), bis dahin Platzhalter aus Code; im Bericht unter „Grafik nötig“ nennen.
+6. Prüfen: `validate_project.gd` und GUT immer; Kampf und Gegner zusätzlich `combat_sim.gd` und `boss_sim.gd`; Räume `smoke_test.gd -- 47`; Wirtschaft `balance_sim.gd` ([AGENTS.md](../AGENTS.md) §7). Godot immer leise und kopflos.
+
+### Koop-Check (D-088, jeder Bericht beantwortet alle fünf mit „ja“)
+
+- Kein neues `get_first_node_in_group(&"player")`; Spieler kommen als Parameter oder als Liste aller Spieler.
+- Entscheidungen (fällt jemand, ist ein Punkt im Licht, wirkt ein Talent) an **einer** Stelle als Funktion; Effekte getrennt über Signale.
+- Zufall nur über den Dungeon-RNG (`DungeonContext`); `randf()` nur für Optik.
+- Keine neuen globalen Pausen, kein `Engine.time_scale` außer HitStop; Sperren je Spieler (`Player.set_input_locked`).
+- Zustand je Spieler (Talente, Zauber, Proviant, letzte sichere Stelle) liegt am Spieler, nicht in Autoloads; Flint gibt es einmal je Welt, Entscheidungen beim Host (D-225).
+
+Für Crossplay-Pakete zusätzlich: Eingabe nur über das Eingabe-Objekt (MP1), Transport hinter `MultiplayerPeer`, Konto und Käufe nicht in einem Autoload, Plattform-SDKs nur über `PlatformServices` mit Null-Implementierung.
+
+## Startaufstellung für die erste Bau-Session
+
+| Welle | parallel (getrennte Dateien) | danach |
 | --- | --- | --- |
-| Alle Skripte/Szenen/Ressourcen laden | `godot --headless -s tools/validate_project.gd` | 0 Fehler |
-| Unit-Tests (GUT) | `godot --headless -s addons/gut/gut_cmdln.gd` | 153/153 bestanden |
-| Durchlauf Dorf → 47 Räume → Tod → Dorf | `godot --headless --fixed-fps 60 -s tools/smoke_test.gd -- 47` | bestanden |
-| Echte Kämpfe mit allen Waffen + Upgrades | `godot --headless -s tools/combat_sim.gd` | bestanden |
-| Bosse, neue Gegner, Elites mit echter KI | `godot --headless --fixed-fps 60 -s tools/boss_sim.gd` | bestanden |
-| Balance-Bot (ganze Runs) | `godot --headless --fixed-fps 60 -s tools/balance_sim.gd -- runs=3 policy=sword` | siehe D-089 |
+| 0 | **KE0-Rest** (*erledigt 22.10.2026, D-196*) und **SV0** mit dem Projektmitglied (D-195); bis zur Antwort gelten die Vorschläge als TESTWERT. **Gleichzeitig:** Projektmitglied gibt Claude Design SPRITES_V13 **A1** (Flint-Konzeptblatt) und **A2–A7** (Mockups), siehe „Claude Design“ unten | – |
+| 1 ✔ | *erledigt 22.10.2026:* **KE1** (`village-dev`) ‖ **KE2** (`enemies-dev`) ‖ **KE6** (`player-dev`) ‖ **WK1** (`player-dev`, zweite Instanz, eigene Ordner) ‖ Plattform **KF3b** (`api-dev`: Rang und Konto-Zustand) ‖ **WEB1** (`web-dev`: Wick auf der Website) | Integrator verdrahtet die Haken (RunManager, `player.gd`) |
+| 2 ✔ | *erledigt 22.10.2026:* **KE3** (`rooms-dev`) ‖ **KE4** (`village-dev`) ‖ **KE7** (`player-dev`) ‖ **WK8** (`player-dev`, zweite Instanz) ‖ **SV1** (`player-dev`, dritte Instanz, `player/side/`) ‖ **SV4** (`enemies-dev`) ‖ Plattform **KF5** (neu gebaut 03.11.2026, Welle 6) | Integrator, `scripts/check` |
+| 3 ✔ | *erledigt 22.10.2026:* **KE5** (`village-dev`) ‖ **KE8** (`village-dev`, zweite Instanz, `world/village/home/`) ‖ **WK10** (`rooms-dev`) ‖ **SV2** (`rooms-dev`, zweite Instanz, `dungeon/side/`) ‖ Plattform **KF11** ‖ **P25** (Run-Statistiken) | – |
+| 4 (fast ✔) | *erledigt 22.–23.10.2026:* **WK9** (`village-dev`) ‖ **WK12** (`village-dev`, zweite Instanz) ‖ **WK11** (`rooms-dev`) ‖ **SV3** (`rooms-dev`, zweite Instanz); **offen:** **KE9** (`balance`, Schwierigkeit vorgezogen als D-213) | **KE10** Playtest mit dem Projektmitglied |
+| 5 ✔ | *erledigt 03.11.2026:* **FS7a** (`village-dev`) ‖ **FS7b** (`rooms-dev`) ‖ **FS2b** (`fx-audio-dev`) ‖ **KF9** (`village-dev`, zweite Instanz) ‖ **KE9** (`balance`, Solo) ‖ Plattform **KF3b** gemergt; danach **FS2c**, **FS7c**, Talentbaum-Fußzeile | **KE10** Playtest mit dem Projektmitglied auf game-dev |
+| 6 ✔ | *erledigt 03.–04.11.2026:* **WK13** (`player-dev`, ein Flint je Gruppe) ‖ **KE9b** (`rooms-dev`) ‖ **WK5/WK7** (`village-dev`, Dorf-Deko und Möbel) ‖ **NetVillage** (`village-dev`, zweite Instanz) ‖ **KF6** (`player-dev`) ‖ Plattform **KF5** und **KF11** gemergt (PR #6); Grafik V13e übernommen | **KF6b**, **KE10** Playtest auf game-dev |
 
-Der Smoke-Test prüft u. a.: Fünf-Raum-Zyklus, Bosse 15/30/45, nie mehr als 3 Rauminstanzen, Encounter erst beim Betreten und genau einmal, 1–3 bzw. ab Raum 26 2–3 Gegner, Ausgang erst nach Abschluss, Upgrade-Wahl in Raum 3, Raum-45-Entscheidung, gleiche Spielerinstanz im Dungeon, neue Instanz bei Weltwechsel, 50-%-Auszahlung genau einmal, Speichern auf Platte, keine hängenden Pausengründe.
+## Claude Design: wann du was abgibst
 
-### Umgesetzt je Meilenstein (lokal, Teamabnahme offen)
+Grafik blockiert keinen Agenten (der Code zeichnet Platzhalter), aber je früher sie da ist, desto weniger wird doppelt gebaut. Der Orchestrator sagt dir an diesen Punkten ausdrücklich „**Jetzt an Claude Design: …**“ mit dem Abschnitt aus [SPRITES_V13.md](design/sprites/SPRITES_V13.md):
 
-| Meilenstein | Umsetzung |
-| --- | --- |
-| M0 | `project.godot` (Input-Map, Physik-Layer, Autoloads), vier Autoloads, `main.tscn` → `game.tscn`, GUT 9.7.1, Prüfskripte in `tools/` |
-| M1 | `DamageProcessor` (0,5-Rundung, Schild vor HP), Hit-IDs, Dash-/Treffer-I-Frames, Spieler und drei Gegnertypen mit Sprites, Telegraph, HP-Leiste, Rückstoß, Schadenszahlen |
-| M2 | `DungeonManager` (Streaming, max. 3 Räume), `RoomController`, `EnemySpawner`, `RoomSequence`, 6 Raumvorlagen, Türen, Miniboss, Platzhalter-Boss |
-| M3 | Drei Waffen, 15 Upgrades als `.tres`, `UpgradeManager` (OR/AND-Tags, Limits, Angebote), Doppelschuss, Durchschlag, Abprall, Explosion, ON_KILL |
-| M4 | Shop, Waffenpodest, Brunnen, Altar, Exit-Portal (30 %), Gold-Drops, atomare Käufe, Run-Ende 50/100 % |
-| M5 | Dorf mit Dungeon-Eingang, Weltwechsel, `SaveManager` (ConfigFile, Version, Validierung) |
-| M6 | HUD (Herzen in Viertelschritten, Schild, Gold, Raum, Waffen mit effektiven Werten, Dash), Esc-Pause, Tab-Übersicht, alle Menüs pausieren die Simulation |
+| Wann | Was du Claude Design gibst | Warum dann |
+| --- | --- | --- |
+| **Sofort, Welle 0** | A1 (Flint-Konzeptblatt mit drei Entwürfen) und A2–A7 (Mockups) | du wählst Flints Aussehen und den Look von Talentbaum, Dorf, Rang und Seelentor, bevor die Ansichten gebaut werden |
+| Sobald du einen Flint-Entwurf gewählt hast | B1 (Flint im Spiel), B2 (Flint erklärt, Flint in groß), B9 (Hüte, Huhn mit Flint) | WK1 und WK8 bauen mit Platzhaltern und übernehmen die Dateien beim Ablegen |
+| Sobald die Mockups A3, A5, A7 gewählt sind | B3 (Rang), B4 (Seelentor), B5 (Talentbaum, Zauber), B6 (Zuhause innen), B7 (Schmiede, Handelsposten), B8 (Übungsgang) | Wellen 2–3 bauen genau diese Ansichten |
+| Mit Welle 2 (SV1, SV4) | A8 (Mockup Sturmlauf), danach B10 (Seitenansicht 2.0) | SV2 und SV3 bauen Elemente und Sturmlauf mit Platzhaltern und übernehmen die Dateien beim Ablegen |
+| Am Ende **jeder Welle** | alle neuen Zeilen aus Teil C (Nachträge der Agenten) | Agenten melden fehlende Grafik sofort; der Orchestrator sammelt sie im Wellenbericht |
+| Nebenbei, wenn Claude Design Luft hat | Teil D (Reste aus älteren Briefings) | betrifft schon gebaute Räume und Steuerung |
 
-**Statusvokabular:** `Dokumentiert` = fachlich beschlossen, `Offen` = noch zu entscheiden, `Nicht verifiziert` = tatsächliche Umsetzung unbekannt, `In Arbeit` und `Abgenommen` erst **nach** Prüfung im Team vergeben. Für neue Stände Commit/MR-Link und Prüfer ergänzen.
+**Ablauf je Lieferung:** Lieferung nach `_inbox/` → dem Orchestrator sagen „Grafik liegt in `_inbox`“ → er legt sie nach `art/`, importiert (`godot --headless --path . --import`), prüft Maße und Screenshots (leise) und hakt die Zeile ab (Paket GR1). Mockups (Teil A) kommen nach `docs/design/responses/` mit einer Zeile in dessen README.
 
-## 2. Meilensteine in beschlossener Umsetzungsreihenfolge
+**Text für Claude Design** (Vorlage zum Einfügen, dazu die Datei SPRITES_V13.md anhängen): „Du lieferst Pixel-Art für das Spiel Soulwick. Im Anhang steht das Briefing SPRITES_V13. Bitte liefere Abschnitt [A1 / B1 / …] genau mit den Dateinamen, Größen und Frames aus dem Briefing, PNG mit Transparenz, ohne Anti-Aliasing, Stilregeln aus dem Abschnitt ‚Stil für alles‘. Zu jeder animierten Figur ein JSON mit Frame-Größe, Pivot, Ankern und fps.“
 
-### M0 – Repositorium und technisches Fundament
+## Bereich A – Kern-Umbau
 
-**Ziel:** Ein gemeinsames, startbares Godot-Grundprojekt, nachvollziehbare Aufgabenverteilung und verlässlicher Git-Workflow (GitHub).
+**Ziel:** Das Spiel hat einen Grund wiederzukommen: Extraktion als Wette, eine Schwierigkeit, die mit dir wächst, ein Charakter, den du baust, und ein Begleiter, der dir alles zeigt. Konzept: [KONZEPT.md](KONZEPT.md) §2–§8.
 
-- [x] Godot-4-Minor-/Patchversion im Team festlegen und dokumentieren. *(4.7.2, D-051)*
-- [x] Test-Framework installieren und Headless-Lauf prüfen. *(GUT 9.7.1, D-052)*
-- [ ] Tatsächliches `dev`-Projekt mit `project.godot`, Startszene und vereinbarter Ordnerhierarchie prüfen. *(offen: Projekt liegt erst lokal)*
-- [ ] Haupt-Branch und `dev` schützen; Review durch mindestens eine andere Person sicherstellen. *(offen: Branch-Schutz auf GitHub)*
-- [x] `.godot/` ignorieren, Quellen-Assets/`.tscn`/`.tres`/`.uid` versionieren.
-- [x] Vier Autoloads (`GameManager`, `RunManager`, `SaveManager`, `EventBus`) als definierte Verträge anlegen.
-- [x] Typisierte Definitions-Resources, fachlichen Event-/Signalfluss und Fehlerkonventionen spezifizieren.
+| ID | Ziel | Dateien/Ordner | Agent | Prüfung | Koop-Check (zusätzlich) |
+| --- | --- | --- | --- | --- | --- |
+| KE0 | Entscheidungen aus KONZEPT §12 – *erledigt 22.10.2026* (D-194 Ergänzung, D-196) | `docs/DECISIONS.md`, `docs/KONZEPT.md` | Orchestrator mit dem Projektmitglied | D-Einträge | – |
+| KE1 | ✔ *erledigt 22.10.2026, siehe Erledigt* **Fortschritt-Kern:** 1 Talentpunkt je Level, Gefahrenstufe G aus Level und den letzten 5 Runs, Rang aus G (Funke bis Seelenmeister), Gesehen-Merker je Konto (statt je Welt), Anzeige von Rang und Punkten im Hauptmenü, am Run-Ende („Rang gestiegen“) und am Dungeon-Eingang (nur Anzeige, keine Wahl, D-196) (KONZEPT §3, §4, §7.2) | `meta/account_progress.gd`, neu `meta/danger_rank.gd` (`static func`), neu `meta/account_seen.gd`, `ui/main_menu/` (`level_badge.gd`, `account_card.gd`), `ui/menus/run_recap.gd`, Eingangs-Anzeige in `ui/menus/village_ui.gd`; Haken: `RunManager` bekommt die gewählte Stufe beim Start (Integrator) | `village-dev` (Freigabe `ui/main_menu/**`, `ui/menus/run_recap.gd`) | GUT neu `test_danger_rank`, `test_account_seen`, `test_account_progress` erweitert (Datei umgebogen, Regel 4), i18n-Check | Gruppen-Stufe = Mittelwert der Stufen in der Lobby; jeder Client rechnet nur seine eigene Empfehlung |
+| KE2 | ✔ *erledigt 22.10.2026, siehe Erledigt* **Gefahrenstufe im Dungeon:** Gegner-HP, Schaden, Elite-Chance, Champions ab G 3 im ersten Zyklus, Biom-Mischung ab G 6, Beute- und XP-Faktor; Gruppen-Stufe im Koop; Liste der „Gefahr-Zeichen“ ab G 9 als Vorschlag im Bericht (KONZEPT §3) | `enemies/enemy_scaling.gd`, `dungeon/room_sequence.gd` (nur Elite- und Champion-Regeln), `economy/economy_system.gd`, `economy/economy_config.gd`, `online/coop_rules.gd` | `enemies-dev` (Freigabe `economy/**`, `online/coop_rules.gd`, `dungeon/room_sequence.gd`) | combat_sim, boss_sim, GUT `test_enemy_scaling*`, `test_economy*`, neu `test_danger_scaling`; smoke_test 47 mit G 0 und G 6 | Stufe rechnet nur der Host; die Stufe reist im Run-Start an die Clients |
+| KE3 | ✔ *erledigt 22.10.2026, siehe Erledigt* **Extraktion:** Seelentor am Platz 4 in 50 % der Zyklen, nie zwei Zyklen ohne Tor; Tod und Abbruch 25 %; Tiefenbonus +10 % je Block; Dialog am Tor mit „Jetzt sichern“ gegen „Weiter“; Haken für Rückkehrstein und Seelenanker (KONZEPT §2) | `dungeon/rooms/special/exit_portal.gd`, `dungeon/room_sequence.gd` (Portal-Regel; nach KE2), `ui/menus/dungeon_ui.gd` (Tor-Dialog), `economy/economy_config.gd` (Tiefenbonus; nach KE2); Haken: `RunManager.LOSS_PAYOUT_RATIO` und Seelenanker (Integrator) | `rooms-dev` (Freigabe `economy/economy_config.gd`, `ui/menus/dungeon_ui.gd`) | smoke_test 47 (Seeds 424242, 33: Tore an den erwarteten Plätzen), GUT `test_room_sequence*`, `test_run_manager*`, neu `test_extraction` | Tor beendet den Run für alle (D-126); Rückkehrstein nur für die Gruppe über den Host |
+| KE4 | ✔ *erledigt 22.10.2026, siehe Erledigt* **Schmiede neu und Spielstand v5:** Arsenal (Waffen freischalten), Waffe schmieden I–V je Waffe, Schildplatte, Laterne; Vitalität, Dash-Training, Schärfe, Goldgier raus mit voller Gold-Erstattung; v5 bündelt Schmiede, Handelsposten **und die Welt-ID** (aus KF9 vorgezogen) mit Migration v4 → v5 und Hinweis im Dorf (KONZEPT §5.1) | `meta/meta_progression.gd`, `meta/meta_unlocks.gd`, `autoload/save_manager.gd` (Eigentümer `village-dev`), `meta/save_slots.gd` („Schmiede x/y“), Schmiede-Seite in `ui/menus/village_ui.gd`; Haken für Waffen-Stufen in `weapons/` (`enemies-dev` oder Integrator) | `village-dev` | GUT `test_save*` (Migration, eine Prüfung je Feld), `test_meta*`, `test_village*`, combat_sim | Schmiede-Stufen sind Zustand am Spieler im Run; im Schnellen Spiel bringt jeder seine mit, im Gilden-Run gilt die Gilden-Schmiede (MP8, MP8b) |
+| KE5 | ✔ *erledigt 22.10.2026, siehe Erledigt* **Handelsposten neu:** Proviant-Katalog (Goldregen, Glücksamulett, Klarsicht, Heiltrank, Seelenanker, Rückkehrstein, Spürnase), Proviant-Plätze, Glück, Händlerfreund (KONZEPT §5.2) | `meta/meta_progression.gd` (BOOSTS), Handelsposten-Seite in `ui/menus/village_ui.gd`; Haken: Klarsicht in `player/curses/` (`player-dev`), Glück in `upgrades/` (`player-dev`), Spürnase in `dungeon/rooms/secret/` (`rooms-dev`), Rückkehrstein an KE3 | `village-dev` (nach KE4) | GUT `test_meta*`, `test_boosts*`, neu `test_trading_post`; Wirkung je Proviant ein Test | Proviant am Spieler; Rückkehrstein öffnet das Tor über den Host |
+| KE6 | ✔ *erledigt 22.10.2026, siehe Erledigt* **Talentbaum: Daten und Wirkung:** drei Pfade mit vier Rängen, Stufen, Schlusssteine als `.tres`-Katalog; Wirkung über eine Quelle „Talente“ neben der Schmiede auf Werte des Spielers; Zweites Herz im Solo, schnelleres Wiederbeleben im Koop (KONZEPT §6.1) | neu `talents/` (`talent_def.gd`, `talent_tree.tres`, `talent_effects.gd`), Haken in `player/player.gd` und `components/health/` (Integrator) | `player-dev` | GUT neu `test_talents`, `test_talent_effects`; combat_sim mit Pfad Wind, Glut, Seele | Talente sind Zustand am Spieler; Clients bekommen die Talent-IDs über die Lobby-Nachricht, der Host rechnet; die Quelle der Talente ist austauschbar (Konto oder Gilden-Charakter, MP8b) |
+| KE7 | ✔ *erledigt 22.10.2026, siehe Erledigt* **Zauber:** Aktion `cast_spell` (Tastatur, Gamepad, Touch-Knopf), fünf Zauber, Abklingzeit im HUD, Optik über Flint, Zauberschaden mit den Run-Multiplikatoren (KONZEPT §6.2) | neu `spells/`, `ui/hud/` (Zauber-Anzeige), `ui/touch/` (Knopf); Eingabe in `project.godot` und Netzereignis in `online/` (Integrator) | `player-dev` (nach KE6) | GUT neu `test_spells*`, combat_sim, Touch-Lauf im Browser | Zauber über das Eingabe-Objekt; der Host wirkt sie, Clients spielen die Optik aus dem Ereignis |
+| KE8 | ✔ *erledigt 22.10.2026, siehe Erledigt* **Zuhause-Innenraum und Talentbaum-Ansicht:** Tür ins Haus, eigene Szene, beim ersten Betreten schon gemütlich eingerichtet (Startmöblierung nach `docs/design/responses/20_antwort_zuhause_plattformen.md` §1, D-205), Kerzen-Altar mit Baum (Punkte setzen, umskillen gegen Kristalle nach D-196, Zauber ausrüsten), Spiegel zieht ein, Rückweg an dieselbe Stelle (KONZEPT §6) | neu `world/village/home/`, neu `ui/menus/talent_tree/`, Tür-Haken in `world/village/village_buildings.gd` | `village-dev` (zweite Instanz, nach KE6) | GUT neu `test_home*`, `test_talent_tree_ui`, Screenshots (leise), Gamepad und Touch | im Koop sieht jeder sein eigenes Zuhause nur allein; Gäste betreten das Zuhause des Hosts nur ansehend |
+| KE9 | ✔ *Solo erledigt 03.11.2026 (D-221; balance_sim mit Gefahr, Talentpfad, Proviant, Seelentor und Karriere; Tor- und Gefahr-Läufe je 10 Runs, 10 Karrieren à 20 Runs; GUT, combat_sim grün); offen: Koop-Gold (MP5/BA1), Kristall-Zahlen außerhalb der Besitzliste und Gold-Bonus statt Kristall (siehe D-221 „Offen“)* **Wirtschaft messen und einstellen:** Kristallquellen kürzen, Preise von Schmiede und Handelsposten, Tiefenbonus, Gefahr-Faktoren, Koop-Gold; `balance_sim` kennt Gefahrenstufe, Talente und Proviant (KONZEPT §5.3, §5.4) | `tools/balance_sim.gd`, `economy/economy_config.gd`, Kristall-Konstanten in `dungeon/modes/*/*_rules.gd` und `dungeon/dungeon_manager.gd` (nur Zahlen, Integrator), `meta/meta_progression.gd` (nur Preise) | `balance` | balance_sim je Gefahr 0/3/6/9 und je Pfad, Ergebnis als D-Eintrag | Messung mit 1–4 Bots, sobald `balance_sim` Koop kann (MP5) |
+| KE9b | ✔ *erledigt 03.11.2026 (GUT 2928/2933 grün, 5 ausstehend; `test_side*` 174/174, neu `test_champion_crystal` 8/8; validate 1429/0; smoke_test 47 PASSED; Wurf aus dem Run-Seed statt aus `context.rng`, siehe Bericht)* **Champion-Kristall als Chance (D-224, KONZEPT §5.3):** 30 % Chance auf 1 Kristall je Champion über den Dungeon-RNG, Entscheidung beim Host; dazu die Kippplattform aus V13e übernehmen (64×48, Tests anpassen) | `dungeon/dungeon_manager.gd` (Freigabe), `dungeon/side/elements/side_tilt.gd`, Tests | `rooms-dev` | GUT `test_side*`, neu `test_champion_crystal`, smoke_test 47 | Wurf nur beim Host aus `DungeonContext` |
+| KE10 | **Abnahme Kern:** Das Projektmitglied spielt 10 Runs mit neuer Welt (Flint-Rundgang, Übungsgang, drei Säulen, Rang steigt und fällt), Rückmeldungen mit F9 | – | Orchestrator | Protokoll mit Datum, Auswertung der F9-Meldungen | ein Koop-Run mit zwei Spielern verschiedener Stufe |
 
-**Fertig, wenn:** Frischer Clone des echten Repositories in der vereinbarten Engine-Version ohne Parse-/Importfehler startet, vier Verantwortlichkeiten getrennt sind und ein Test-Pull-Request mit Review regulär nach `dev` gelangt.
+### Strang W – Flint, Kosmetik, Deko (D-175, D-176, D-179)
 
-### M1 – Spieler, Gegner und zentraler Kampfpfad
+| ID | Ziel | Dateien/Ordner | Agent | Prüfung | Koop-Check (zusätzlich) |
+| --- | --- | --- | --- | --- | --- |
+| WK1 | ✔ *erledigt 22.10.2026, siehe Erledigt* **Flint als Begleiter und Lichtquelle:** folgt, schwebt, fliegt voraus, reagiert; Lichtmittelpunkt des Spielers über eine Funktion an Flint (Bild und `LightQuery`); Platzhalter bis SPRITES_V13 §B1 (KONZEPT §7.1) | neu `companions/`, Haken in `player/player.gd` (Integrator) und in `LightQuery` (Freigabe der Licht-Datei) | `player-dev` | GUT neu `test_companion*`, smoke_test 47, Screenshots | ein Flint je Spieler als Kind des Spielers; Clients zeichnen ihn aus der Spielerposition |
+| WK8 | ✔ *erledigt 22.10.2026, siehe Erledigt* **Baukasten „Flint erklärt“:** Flint wächst und fliegt aus der Welt ins UI unten rechts, Sprechblase, Weiter/Überspringen, Kamerafahrt über Ziele, Rückflug; Gebrabbel; Merker über `meta/account_seen.gd` (KONZEPT §7.2) | neu `companions/guide/`, neu `ui/flint_guide/`, Kamera-Haken (nur eigene Kamera, D-184) | `player-dev` (zweite Instanz, nach WK1) | GUT neu `test_flint_guide*`, Screenshots, Gamepad und Touch | nichts pausiert; Eingabe nur für den erklärten Spieler gesperrt |
+| WK9 | ✔ *erledigt 22.10.2026 (Rundgang, Gebäude-Erklärungen, Chronisten-Eröffnung entfernt; GUT 2624/2627)* **Dorf-Rundgang und Gebäude durch Flint:** Kamerafahrt beim ersten Start, Gebäude-Erklärungen beim ersten Betreten, ersetzt die Eröffnung durch den Chronisten | `world/village/village_guide.gd`, `ui/menus/village_ui.gd` (Intros), `localization/translations.csv` (`FLINT_*`) | `village-dev` (nach WK8) | GUT `test_village*`, Screenshots | Gäste im Dorf des Hosts bekommen ihren eigenen Rundgang ohne die anderen zu stören |
+| WK10 | ✔ *erledigt 22.10.2026, siehe Erledigt* **Übungsgang:** vier Stationen vor Raum 1 (laufen und angreifen, dashen, springen, Rechtsklick), überspringbar, +25 XP, nur allein; Tipp-Blasen für Koop-Neulinge | neu `dungeon/tutorial/`, Pläne in `dungeon/rooms/plans/tutorial/`; Start-Haken in `dungeon/dungeon_manager.gd` (Integrator) | `rooms-dev` (nach WK8) | GUT neu `test_tutorial*`, Bot läuft den Übungsgang in `smoke_test.gd` | im Koop nie als Übungsgang, nur Tipp-Blasen |
+| WK11 | ✔ *erledigt 22.10.2026 (23 Raumarten, Kamerafahrt, Koop-Countdown; Karte ersetzt)* **Neue Raumarten durch Flint erklärt:** Flint fliegt mit der Kamera die Aufgabe ab (Geleit: Weg, Ziel, Leben, Gefahr); im Koop verlängert der Host den Countdown, solange jemand die Raumart nicht kennt, die anderen sehen „Flint erklärt …“ | `dungeon/modes/room_intro.gd`, `ui/hints/room_intro_card.gd`, Texte je Modus; Gesehen-Stand je Spieler in der Lobby-Nachricht (`online/net_players.gd`, Freigabe) | `rooms-dev` (nach WK8) | GUT `test_room_intro*`, `net_run_smoke`, smoke_test 47 | Erklärung nur im Bild des betroffenen Spielers; Countdown entscheidet der Host |
+| WK2 | Kosmetik-System: Plätze (Figur: Kopf, Rücken, Lichtfarbe; Flint: Hut, Flammenfarbe), Besitz, Anprobieren am Spiegel, Freispielen je 5 Level; Vertrag `PlayerAppearance` zuerst | `characters/`, neu `cosmetics/`; Plattform `packages/contracts` | `player-dev` (Freigabe `characters/**`), Vertrag `api-dev` | GUT neu `test_cosmetic*`, Profil-Test gegen die lokale API | Kosmetik nur über das Profil, nie über Spielpakete |
+| WK5 | ✔ *erledigt 03.11.2026 (Katalog aus den V13e-JSONs, Deko-Brett neben dem Zuhause, Einrichten-Modus mit Tastatur/Maus, Gamepad und Touch, Spielstand v6 mit Mischregeln; GUT `test_decor_catalog`, `test_decor_grid`, `test_save_decor`, `test_village_decor`, `test_save_merge` grün; Haken: Gäste zeigen `Village.apply_host_decor(DecorState.snapshot())` des Hosts, `DecorPiece.guild_color`)* Dorf-Deko: kaufen (Gold), setzen, drehen, wegräumen, je Welt | `world/village/`, `meta/`, `autoload/save_manager.gd` | `village-dev` | GUT `test_save*`, `test_village*` | Gäste sehen das Dorf des Hosts; *Koop gebaut 03.11.2026 (`NetVillage`: Host schickt Deko und Bannerfarbe je Dorf-Laden an alle bereiten Mitspieler, Client prüft defensiv, eigene Deko zurück beim Verlassen; GUT neu `test_net_village` 10/10, net_run_smoke 2 Spieler: Dorf-Deko Host→Client in beiden Dorf-Ladungen; Gildenfarbe bleibt Weiß, bis die API eine liefert)* |
+| WK7 | ✔ *erledigt 03.11.2026 (Startmöblierung als Katalog-Möbel, Katalog-Pult an der Tür, 10 Gruppen × 3 Stile mit Drehen/Spiegeln, Tapete und Boden je Stil, Wegprüfung im Zuhause; GUT `test_home_decor`, `test_home_interior`, `test_save_decor` grün; Screenshots cozy/rustic/soul)* Zuhause einrichten: Möbel im Innenraum auf dem Deko-System, Möbel-Katalog mit vielen Varianten (eigenes Grafik-Briefing, D-205) (nach WK5 und KE8); **zum Release** (Projektmitglied 22.10.2026, D-202; nach WK5 und KE8) | `world/village/home/`, `meta/` | `village-dev` | GUT `test_home*`, `test_save*` | wie WK5 |
+| KE8b | ✔ *erledigt 04.11.2026 (Raum 11×7 statt 15×9, drei Fenster mit Blick nach der Dorf-Uhr, Türöffnung mit Fußmatte, vordere Wand als Ebene über den Möbeln, Katalog-Pult an der Tür mit Pfeil und eigenem Flint-Hinweis, dichtere Startmöblierung, Spielstand v7 ordnet alte Möbel neu ein; GUT voll 3082/3091 (8 fremde pending/risky, 1 Versions-Pin in `test_meta_save` nachgezogen und grün), gezielt home/decor/save/net_village/save_merge grün; smoke_test 20; Screenshots Tag, Dämmerung, Nacht, Einrichten)* **Zuhause-Umbau nach Playtest:** „viel zu groß, riesige leere Fläche, Tür unten weird, immer Nacht, kann nicht einrichten“ | `world/village/home/`, `world/village/decor/`, `meta/decor_*.gd`, `autoload/save_manager.gd` (Migration v7) | `village-dev` | GUT `test_home*`, `test_decor*`, `test_save_decor`, `test_net_village`, `tests/manual/home_shots.gd` | Zuhause weiter nur allein; Gäste-Schnappschuss nimmt nur Möbel im neuen Raster |
+| WK4 | Pets auf dem Gerüst von Flint, wohnen im Zuhause, Dorf und Lobby; nach dem Release (D-196) | `companions/`, `cosmetics/` | `player-dev` | GUT `test_companion*` | im Dungeon nur Flint (D-196) |
+| WK12 | ✔ *erledigt 23.10.2026, siehe Erledigt* **Dorftiere zum Anfassen** (D-196): Huhn, Katze und weitere Tiere reagieren auf Ansprechen (streicheln, füttern; Herz, Gackern, Schnurren, Hüpfer), Flint kommentiert beim ersten Mal; zum Release | `world/village/villager.gd`, neu `world/village/village_animal.gd`, Texte `VILLAGE_ANIMAL_*` | `village-dev` | GUT `test_village*`, neu `test_village_animal`, Screenshots | Reaktion je Spieler lokal, nur Optik; keine Spielwirkung |
+| WK13 | ✔ *erledigt 03.11.2026 (neu `FlintGroup`, `NetFlint`; GUT `test_companion_flint` 40/40, neu `test_flint_group` 16/16, Flint-, Netz- und Welt-Tests 352/353 und 282/283 (je 1 fremder Risky), Gesamt 2999/3008 (4 rot in fremder Spielstand-/Deko-Arbeit); net_run_smoke 2 Spieler PASSED (Flint-Lage Host→Client 1475/1475 im Dungeon), mp_local_sim 3 Spieler PASSED, smoke_test 47 PASSED, Screenshots Solo/Koop; net_run_smoke mit 3 Spielern offen, braucht 3 Godot-Prozesse)* **Ein Flint für die Gruppe (D-225):** je Run und im gemeinsamen Dorf genau ein Flint, folgt dem Gruppen-Mittelpunkt mit Zug zum Hintersten, begleitet den ganzen Run (auch Hindernisläufe); Host bewegt, Clients zeichnen nach; eigener Lichtkreis je Spieler bleibt, Flint ist zusätzliches Licht; Erklärungen wie D-215 | `companions/**`, `ui/flint_guide/**`, `online/net_guide.gd` und Flint-Teile in `online/`, Haken in `player/player.gd` und `scenes/world_controller.gd` (Freigabe) | `player-dev` | GUT `test_companion*`, `test_flint*`, `test_net*`, `net_run_smoke` mit 2 und 3 Spielern, smoke_test 47 | ein Flint je Welt; Host entscheidet Ziel und Bewegung |
+| WK3 | Huhn-Gags mit Flint (Dorf, Ladebildschirm, Run-Ende, selten im Dungeon); nach dem Release (Vorschlag) | `world/village/`, Dungeon-Haken (Integrator) | `village-dev` | GUT `test_village*` | Auftritte im Dungeon nur über den Dungeon-RNG |
 
-**Ziel:** Reproduzierbarer Kampf ohne noch unbestimmte Economy.
+## Bereich B – Online und Release-Technik
 
-- [x] Spieler mit normalisiertem WASD, 360°-Mauszielrichtung, normalem Angriff und Dash.
-- [x] 6 HP (drei Herzen), Schild, Health/Hurtbox/Hitbox, Schadenszahlen und Rückstoß.
-- [x] `DamageProcessor`: Hit-ID-Prüfung; einheitlicher Spieler-/Gegnerschaden; **einmalige 0,5er-Rundung**; zuerst Schild, dann HP.
-- [x] Treffer-I-Frames (0,5 s ab echtem Schild-/HP-Treffer) und separate Dash-I-Frames.
-- [x] Slime, Skeleton und Archer mit Basis-KI, klarer Angriffsankündigung, Gegnerkollision und sichtbaren HP-Leisten.
-- [x] **Neu:** Gemeinsames Projektil-Grundsystem (Archer braucht es in M1; Bogen/Stab bauen in M3 darauf auf, inkl. Trefferhistorie je Projektil).
-- [x] **Neu:** Basiswerte für Gegner und Spielertempo als TESTWERTE bestätigen *(D-064)*
-- [x] **Neu:** Debug-HUD (HP/Schild/Waffe als Text) und Kampf-Testarena, damit M1 ohne Dungeon manuell prüfbar ist; das finale HUD bleibt in M6. *(inzwischen durch das finale HUD ersetzt; Testarena: `tests/manual/combat_sandbox.tscn`)*
-- [x] Automatisierte Schadens- und Unverwundbarkeitstests.
+**Ziel:** Ein Konto auf allen Geräten, Koop ohne Hürde, Gilden und Ranglisten, und alle vier Versionen (Browser, Steam, Android, iOS) gleichzeitig in den Stores (D-179, D-188). Konto-Regeln: KONZEPT §10; Technik: [MULTIPLAYER.md](MULTIPLAYER.md), [STORES.md](STORES.md), [LAUNCH.md](LAUNCH.md), [RELEASE.md](RELEASE.md).
 
-**Fertig, wenn:** Gleiche Angriffsinstanz ein Ziel nicht mehrfach trifft; Dash und Treffer-I-Frames korrekt überlappen; Blockierungen folgenlos bleiben; normale Gegner keine allgemeinen Treffer-I-Frames erhalten; Testfälle mit HP und Schild reproduzierbar passen.
+### Strang K – Konto, Anmeldung, Cloud (D-188)
 
-### M2 – Dungeon, Raumfolge, Streaming und Enemy-Spawning
+| ID | Ziel | Dateien/Ordner | Agent | Prüfung |
+| --- | --- | --- | --- | --- |
+| KF3 | **Plattform:** *Grundteil erledigt 18.10.2026* (XP und Level am Konto). **Rest KF3b:** XP und Level am Konto (`POST /me/xp` je Run-ID genau einmal, Deckel), `xp`/`level`/`rank` in `PlayerSelf`, `level`/`rank` in Gildenmitglied, Lobby-Profil und Rangliste; **neu:** Konto-Zustand mit Talenten, Zaubern und Gesehen-Merkern (`GET`/`PUT /me/state`, zuletzt geändert gewinnt) | Plattform: `packages/contracts/src/{player,guild,leaderboard,xp}.ts`, `packages/db`, `apps/api/src/{routes/me,services}` | `api-dev` (1. von 3) | `bun run check`, `typecheck`, `test` |
+| KF8 | **Plattform:** *erledigt 18.10.2026* – Cloud-Welten: `GET /me/worlds`, `GET`/`PUT`/`DELETE /me/worlds/:worldId` mit `baseVersion`, `409 version_conflict`, ≤ 64 KB, 3 Welten, Sicherungen und Archiv 30 Tage | Plattform: `packages/contracts` (`world.ts`), `packages/db`, `apps/api` | `api-dev` (2. von 3) | `bun run check`, `typecheck`, `test` |
+| KF5 | ✔ *erledigt 03.11.2026 (Plattform 507/507 Tests, P-039; Anbieter-Konten und Mail-Worker legt das Projektmitglied an)* **Plattform:** Better Auth für Spieler (Benutzername/Passwort, Magic Link über einen Mail-Adapter, Standard Cloudflare Workers, D-196, Google, Apple, Discord, Steam OpenID), „Anmeldung hinzufügen“ mit Nachweis, Web-Anmeldung aus dem Spiel, leeres Konto, Apple-Token-Widerruf, Game-Center-Prüfung, Rate-Limits | Plattform: `packages/contracts/src/{identity,player}.ts`, `packages/db`, `apps/api/src/{auth,routes,services}` | `api-dev` (3. von 3) | `bun run check`, `typecheck`, `test` mit Fake-`fetch` je Anbieter |
+| KF11 | **Plattform:** Anmeldeseiten der Website (DE/EN), Web-Anmeldung `/login/<code>`, Markenknöpfe nach Anbieter-Regeln | Plattform: `apps/web/src/app/[locale]/login/**`, `apps/web/messages/{de,en}/*.json` | `web-dev` | `bun run check`, `typecheck`, `build`, Browser-Durchlauf |
+| KF4 | XP-, Rang- und Konto-Zustand-Abgleich (beim Login und nach jedem Run), Level und Rang in Lobby-Platz, Gildenliste und Rangliste | `online/session.gd`, `online/api_client.gd`, `ui/menus/online/`, `online/net_players.gd` | `player-dev` (Freigabe `online/**`, `ui/menus/online/**`) | GUT `test_online*`, `test_lobby_slots`, Live-Test gegen die lokale API |
+| KF9 | ✔ *erledigt 03.11.2026 (GUT 2897/2902 grün, 5 ausstehend, davon neu `test_cloud_save_live` ohne laufende Plattform; `test_save_merge` 35/35, `test_cloud_save` 28/28 mit Fake-API; validate 0 Fehler; Haken für Login, Dorf, Run-Ende und Schließen beim Integrator; Live-Test gegen die lokale Plattform offen: `SOULWICK_TEST_API=http://localhost:3102`)* Cloud-Abgleich: Mischregeln je Feld (KONZEPT §10, auch die neuen v5-Felder aus KE4) in `meta/save_merge.gd`, `SaveManager.export_world()`/`import_world()`, `online/cloud_save.gd`, erster Abgleich ohne Dialog | `autoload/save_manager.gd`, `meta/save_slots.gd`, neu `meta/save_merge.gd`, neu `online/cloud_save.gd`, `ui/main_menu/slot_panel.gd` | `village-dev` (nach KE4 und KF8) | GUT `test_save_merge*` (ein Test je Feld), `test_cloud_save*` mit Fake-API |
+| KF6 | ✔ *erledigt 03.11.2026 (GUT gesamt 3069/3077, 8 ausstehend, 0 Fehler; neu `test_account_panel` 19, `test_account_panel_service` 20, `test_session_account` 11, `test_cloud_save_backups` 7 mit Fake-API nach dem endgültigen Web-Login-Vertrag; Live-Test `test_session_account_live` 3/3 gegen die lokale API; validate 0 Fehler; i18n ok; Gamepad, Tastatur und Touch per Test; Haken und D-Vorschläge beim Orchestrator)* Konto-Panel: Anmeldungen, „Konto sichern“, Anmelden, Code, Zusammenführen, Trennen, Sicherungen wiederherstellen, Konto löschen, Löschcode | neu `ui/options/account_panel.gd`, `online/session.gd`, `online/api_client.gd` | `player-dev` (nach KF5, KF11) | GUT neu `test_account_panel*`, Live-Test, Touch und Gamepad |
+| KF6b | Rest aus KF6 (D-227): bewusst **Abmelden** (geteilter PC; danach „Als Gast spielen“ oder anmelden), `login_kind` als Feld `kind` in `OnlineConfig.store_session` statt eigener Datei, Online-Menü zeigt bei `SIGNED_OUT` den Text aus `AccountPanel.error_text` und einen Knopf ins Konto-Panel, Eingänge aus Konto-Karte und Weltenliste („Cloud: nicht angemeldet“), Browser-Version: `window.open` im Klick über `JavaScriptBridge` gegen Popup-Blocker | `ui/options/account*`, `online/session.gd`, `online/online_config.gd`, `ui/menus/online/`, `ui/main_menu/account_card.gd`, `slot_panel.gd` | `player-dev` | GUT `test_account*`, `test_session*`, `test_online*`, Browser-Durchlauf (stumm) |
+| KF7 | `PlatformServices` mit Null-Implementierung; stille Anmeldung Play Games (Android), Game Center (iOS), Sign in with Apple nativ | neu `platform/`, Haken in `online/session.gd`; Plugins und Export-Presets: Integrator | `player-dev` (mit MP6, MP10, CP7) | GUT ohne SDK, Gerätetest Android und iPhone |
+| KF10 | Abnahme: ein Konto im Browser, auf Steam, Android und iPhone; Welten, Level, Rang, Talente und Gilden überall gleich; Parallelspiel gemischt, Sicherung wiederhergestellt; Konto löschen entfernt alles | – | Orchestrator | Protokoll mit Datum |
 
-**Ziel:** Durchgehende, nahtlose Raumprogression im GDD-Zyklus.
+**Reihenfolge:** Plattform ein `api-dev` nach dem anderen: KF3 → KF8 → KF5, danach KF11. Spiel: KF4 nach KF3 und KE1, KF9 nach KF8 und KE4, KF6 nach KF5 und KF11, KF7 mit MP6/MP10/CP7, zum Schluss KF10. Konten bei Google, Apple, Discord, Steam und beim Mailversand legt das Projektmitglied früh an (Vorlauf, STORES.md).
 
-- [x] `dungeon.tscn`, `room_base.tscn`, RoomController und DungeonManager verbinden.
-- [x] Fünf-Raum-Zyklus: normal, normal, normal + Upgrade nach Kampf, Spezial, Miniboss; Bosse auf 15/30/45 ersetzen Miniboss.
-- [x] Drei-Raum-Fenster: `N−1`, `N`, `N+1`; entfernten Raum **vollständig freigeben, bevor** ein neuer instanziiert wird.
-- [x] Genau fünf `Marker2D`-Punkte je Kampfraumvorlage; ohne Zurücklegen 1–3 bzw. ab Raum 25 2–3 Gegner spawnen.
-- [x] Gewichte pro Spawn Slime 50 % / Skeleton 35 % / Archer 15 %.
-- [x] Begegnung nur beim Betreten beginnen, höchstens einmal; Türen/Exit anhand Encounter-Status.
-- [x] Boss/Miniboss separater Spawnpfad; keine Standardwelle im Spezialraum.
-- [x] Skalierungsformeln und Raum-Streaming-Abnahmetests.
-- [x] **Neu – Abhängigkeit zu M3:** Raum 3 meldet in M2 nur das Signal „Upgrade-Auswahl fällig“; das Auswahlmenü selbst kommt mit M3. Ebenso Spezialräume in M2 nur als leere Raumtypen, Inhalt in M4.
+### Strang M – Koop, Gilden, Ranglisten, Steam (Rest aus Phase 3)
 
-**Fertig, wenn:** Bei realen Wechseln **nie vier** Rauminstanzen existieren (auch nicht während `queue_free()`); gleicher Raum nicht doppelt spawnt; Raum 3 Upgrade **nach** Kampf anbietet; Raum 26 als erster normaler Raum nach der 25er-Schwelle 2–3 Gegner zieht; bei fehlenden Markern ein Fehler und **kein falscher Raumabschluss** erfolgt.
+| ID | Was offen ist | Agent |
+| --- | --- | --- |
+| MP0 | D-001 („lokales“ Roguelite) an das Online-Spiel anpassen; Ranglisten-Wertung bestätigen (D-082) | Orchestrator |
+| MP2b | Abnahme Einladen per Link: Kollege auf Android und PC im Browser in unter 1 min in der Lobby (Handtest); stummer, kopfloser Playwright-Test gegen die Test-Server. OFFEN: Website-Kurzlink mit Vorschau, Raum-Lebensdauer für Einladungen | Projektmitglied, `player-dev` |
+| MP2/MP3 | Handtests: zwei Rechner in verschiedenen Netzen zusammen durchs Dorf und bis zum ersten Boss (MULTIPLAYER.md §3b, §3c) | Projektmitglied |
+| MP4 | 2–4 Personen an verschiedenen Orten spielen einen Run über die Test-Server; Rückmeldungen und Relay-Metriken | Projektmitglied, Orchestrator |
+| MP5b | `net_run_smoke`: Prüfung „TRAPS: turret shots“ hängt vom Zufallsabschnitt ab (0 Schüsse, wenn kein Geschütz den Weg sieht; auf `dev` 1 von 3 Läufen rot, 04.11.2026): Abschnitt mit sichtbarem Geschütz erzwingen oder die Prüfung nur zählen, wenn eines feuern konnte | `rooms-dev` |
+| MP5 | Koop-Skalierung mit `balance_sim` für 1–4 Bots (Koop-Modus im Bot fehlt), L-Räume ab 3 Spielern im Koop nachweisen, Koop-Räume (Bereich C, CR2) | `balance`, `rooms-dev` |
+| MP6 | Steam als Zusatz: GodotSteam über `PlatformServices`, Freunde einladen mit Raumcode, Steam-Ticket an `/auth/steam`, Test mit zwei Konten | `player-dev` |
+| MP7 | `production` auf Dokploy (LAUNCH.md §4–§5), tägliches Backup mit Wiederherstellungstest, Datenschutzerklärung mit allen Datenkategorien (neu: Talente, Rang) | Projektmitglied, `api-dev` |
+| MP8 | Gilden-Rest: Gilden-Schmiede aus der Gildenkasse (Waffen- und Ausrüstungsstufen für alle Gilden-Charaktere, KONZEPT §9), Kauf mit Versionsprüfung, Mitglieder aus der Steam-Freundesliste | `api-dev`, `village-dev` |
+| MP8b | **Gilden-Charaktere** (KONZEPT §9): Plattform zuerst – Vertrag und Tabelle für Gilden-XP, Gilden-Level, Talente je Mitglied, letzte 5 Gilden-Runs, `GET`/`PUT /guilds/:id/me/character`, Löschung 30 Tage nach dem Austritt; danach Spiel – im Gilden-Run den Gilden-Charakter statt des Solo-Charakters laden, Umskillen im Gildenhaus, Gilden-Rang auf der Gildenseite. Nach KE1, KE6, KE8 und KF3 | `api-dev` (Plattform), dann `village-dev` (Gildenhaus, Talentbaum-Ansicht) und `player-dev` (`online/`) |
+| MP9 | Ranglisten: Run-Bericht auch solo, Plausibilitätsprüfung, Spieler Solo/Gruppe und Gilden, Allzeit und Saison, **neu: Ansicht nach Rang**; Anzeige im Spiel (Top 50, eigene Position); Testphasen-Ranglisten zum Start zurücksetzen | `api-dev`, `player-dev` |
+| MP10 | Eigene Steam-App: Rechte im Team schriftlich, Lizenzen prüfen, GPL und Steamworks mit Fachanwalt, Steam Direct und AppID, SteamPipe-Beta, Playtest, Store-Seite (Preis OFFEN), Erfolge | Projektmitglied, Orchestrator |
+| WK6 | Dorf besuchen: Schnappschuss auf dem Server, Freunde und Gilde schauen an (Plattform zuerst, dann Spiel) | `api-dev`, dann `village-dev` |
 
-### M3 – Drei Waffen, 15 Upgrades und einheitliche Statistik
+### Strang C – Crossplay und Stores (Rest)
 
-**Ziel:** Vollständiger, kombinierbarer MVP-Kampfpool.
+| ID | Was offen ist | Agent |
+| --- | --- | --- |
+| CP0 | Frage 7 (Ranglisten je Plattform; Vorschlag gemeinsam mit Kennzeichen) und Frage 10 (Relay-Regionen; Vorschlag erst EU) als D-Eintrag; D-108 auf VERBINDLICH; Plattform-PRD auf D-176 bringen | Orchestrator |
+| CP2 | Gerätetest: 10 Räume auf einem Android-Mittelklasse-Handy (App und Browser) mit ≥ 50 fps; iPhone über TestFlight und Browser; neu `tools/perf_check.gd`, Stufe „Mobil“; `smoke_test` über das Eingabe-Objekt | `fx-audio-dev`, Projektmitglied |
+| CP3 | Relay-Abnahme Teil A (zwei Orte) und Teil B (PC-Host mit Android über mobile Daten, PC mit Handy-Browser); Relay in `production` | Projektmitglied, `api-dev` |
+| CP4 | Stores: Steam (Preis OFFEN), Google Play (ab 13, nicht Familienprogramm), App Store (Altersfragebogen, Konto löschen in der App); Store-Texte DE/EN, Screenshots, Datenschutz; Melden und Filtern von Namen; gemeinsamer Termin, wenn alle Prüfungen durch sind | Projektmitglied, Orchestrator |
+| CP6 | Käufe und Werbung (D-176): nur Kosmetik und „Werbefrei“, Prüfung am Konto über Store-Quittungen und Steam Web API, Werbung nur auf dem Handy zwischen Runs; darf nach dem Release kommen | `api-dev`, `village-dev`, Integrator |
+| CP7 | Store-Konten für WebBude (Steam Direct, Google Play, Apple Developer Program), erster Upload aus der CI in Steam-Beta, Play „Interner Test“ und TestFlight; Dedicated-Server-Export als CI-Artefakt | Projektmitglied, Orchestrator |
 
-- [x] Zwei Waffenslots, Q-Wechsel, Startschwert, Waffenersatz-Dialog, keine doppelten Typen.
-- [x] Schwert (ein Hit je Schwung/Ziel), Bogen (Pfeile), Magierstab (genau **ein** Basis-AOE mit direktem Ziel).
-- [x] Attack-Rate als Angriffe/s; Berechnung flacher und additiver Prozentboni über `StatCalculator`.
-- [x] **Sieben Attribut-, fünf Mechanik- und drei Effekt-Upgrades** als `.tres`/typisierte Definitionen.
-- [x] Tag-Matching per **OR**, erforderliche `required_tags` zusätzlich per **AND**.
-- [x] Mechanik-Caps 3/1/1/3/3; numerische Upgrades wiederholbar; 3 unterschiedliche Angebote.
-- [x] Doppelschuss, Durchschlag, Wandabprall, größere AOE, Explosion und `ON_KILL`-Belohnungen korrekt verketten.
-- [x] Keine Sekundärrekursion; Magierstab höchstens eine zusätzliche Explosionsauslösung je primärem AOE.
-- [x] Waffenvergleich verwendet dieselben effektiven Werte wie Angriffe.
+## Bereich C – Inhalt und Feinschliff
 
-**Fertig, wenn:** Die 15 definierten Upgrades vollständig testbar sind, ihre Auswahl- und Stackregeln eingehalten werden, Doppelprojektil-Historien getrennt bleiben und Sekundäreffekte keine neue Explosion auslösen, aber reguläre Kills/Heilung/Schild gewähren.
+| ID | Ziel | Dateien/Ordner | Agent | Prüfung |
+| --- | --- | --- | --- | --- |
+| CR1 | Fehler aus der Durchsicht vom 14.10.2026 prüfen und beheben (Seitentür-Platzhalter wie Leiter, Geheimnische vor dem Öffnen sichtbar, Bruchkante in falscher Biomfarbe, ausgefranste Lochränder, Nachbarräume im Bild, veraltete Banner bei schnellem Spiel) | `dungeon/rooms/**`, `dungeon/environment/**` | `rooms-dev` | smoke_test 47, Screenshots |
+| CR2 | L-Pläne für 3–4 Spieler im Koop nachweisen (Raumkette, Reichweite, Gegnerzahl); `RoomVariants.plan_mode_for` auf `DungeonManager.get_room_sizes()` umstellen (Haken, Integrator) | `dungeon/variants/`, `dungeon/rooms/plans/*/…_l.txt` | `rooms-dev` | `net_run_smoke` mit 3 Spielern |
+| CR3 | Koop-Räume (RAEUME §3.11: Doppelgänger, Staffel, Geteiltes Licht, Zwei Schalter, Wettstreit, Rettung), nur ab 2 Spielern; Kandidaten für den Party-Modus; klären, ob eine Rettung im Geleit allen Spielern zählt (RAEUME §8) | `dungeon/modes/` (neue Modi) | `rooms-dev` | GUT, `net_run_smoke` |
+| CR4 | Später-Inhalte, wenn Zeit bleibt: Gefangener (schaltet im Dorf etwas frei), Mimic in Truhen-Nischen, Grundrisse Wasser/Schlamm, langer Korridor, Höhle (bewegte Plattformen der Seitenansicht jetzt SV2) | `dungeon/**`, `enemies/**` | `rooms-dev`, `enemies-dev` | smoke_test 47, combat_sim |
+| CR5 | ✔ *erledigt 22.10.2026* **Seelen sammeln allein schaffbar** (Projektmitglied 22.10.2026: „wirklich schwer, alle 12 einzusammeln, vor allem alleine“): Lebensdauer und Abstand der Seelen nach Spielerzahl (allein länger sichtbar, nächste Seele nicht am anderen Ende), Ziel 12 bleibt; Zahlen TESTWERT, Bot schafft allein ≥ 10 von 12 im Mittel | `dungeon/modes/souls/` | `rooms-dev` (Zahlen mit `balance`) | GUT `test_souls*`, Bot-Lauf allein und zu zweit |
+| CR6 | ✔ *erledigt 22.10.2026* **Plattformen und Emporen in halber Höhe** (D-205): 16 px hoch, Treppe aus zwei Stufen à 8 px, nie an der Außenwand, mindestens 1 Kachel Abstand; Generator und Pläne anpassen, Platzhalter bis `platform_front_<biom>`, `platform_top_<biom>`, `stairs_half_<biom>` da sind | `dungeon/rooms/height/**`, `tools/generate_room_templates.py`, Pläne | `rooms-dev` | GUT `test_height*`, smoke_test 47 |
+| ER1 | **Erfolge im Spiel** (Projektmitglied 22.10.2026: „aus schwierigen Sachen Achievements machen, die man sammeln kann … vor allem in-game, später mit Steam synchronisieren“): Katalog als `.tres` (z. B. alle 12 Seelen allein, makellose Prüfung, Boss ohne Treffer, Seelentor mit vollem Topf, Rang Laterne), Merker je Konto (Konto-Zustand, Vereinigung), Anzeige im Hauptmenü und in der Chronik, Einblendung beim Freischalten (Flint freut sich); Erfolge geben nie Stärke, höchstens Kosmetik oder Titel (D-176); Steam-Abgleich über `PlatformServices` (MP6, MP10) | neu `achievements/`, Anzeige `ui/main_menu/`, `ui/menus/`; Haken in Modi und RunManager (Integrator); Plattform: Erfolge am Konto (`api-dev`, nach KF3b) | `village-dev` (Anzeige), `player-dev` (Haken), `api-dev` | GUT neu `test_achievements*`, Gesehen-/Merker-Abgleich |
+| SP1 | Sprachen und Optionen: Tasten ändern für Tastatur, Zeile „Seitenansicht: Springen/Dash“ im Tasten-Tab, Wahl des Bildschirms im Randlos-Fenster (OFFEN), englische Wortwahl mit dem Projektmitglied durchsehen, i18n-Check über alle neuen Texte aus A und B | `ui/options/`, `localization/` | `player-dev` | GUT `test_i18n*`, `test_options*`, `python tools/i18n_check.py` |
+| GR1 | Grafik-Einbau: jede Lieferung aus SPRITES_V13 (und die alten offenen Teile darin) übernehmen, Schalter wie `RockTerrain.USE_DELIVERED_INNER` umlegen, Platzhalter entfernen | je nach Datei | Orchestrator verteilt an den Eigentümer | `--import`, validate, Screenshots |
+| BA1 | Balance-Endabnahme vor dem Release: alle Pfade, Gefahr 0–12, Koop 1–4, Ergebnis als D-Eintrag; vorher offen aus D-213: Knochenkönig und Schleimkönigin lösen gegen kitenden Bogen keinen Angriff aus (Fernangriff nach einigen Sekunden ohne Nahkampf wie `BossPressure`, D-209, `enemies-dev`), Schild bei Tötung ggf. Deckel 6 → 4, `balance_sim` kann die Einsturz-Löcher nicht spielen (`vt.skip=collapse`) | Zahlen wie KE9 | `balance` | balance_sim, combat_sim, boss_sim |
 
-### M4 – Spezialräume, Shop und Run-Ende
+### Strang S – Seitenansicht 2.0: Hindernislauf (D-195, D-216)
 
-**Ziel:** Entscheidungen im Run und korrekte, permanente Goldübertragung.
+**Ziel (Projektmitglied 22.10.2026):** Die 2D-Abschnitte zwischen den Räumen werden ein echtes Jump'n'Run mit schweren Sprüngen (**Sprungprobe**), dazu kommt ein schneller Lauf „Sonic-artig“, in dem man Gegner umrennt und zum Ziel sprintet (**Sturmlauf**). Regeln: [RAEUME.md](RAEUME.md) §9. Heute gebaut: `dungeon/side/` (D-144), Bewegung in `player/player_side_motion.gd`.
 
-- [x] Shop, Waffenauswahl, einmaliger Brunnen (+3 HP), Extra-Upgrade als vier gleichgewichtete Spezialräume.
-- [x] Unmittelbare Spezialraum-Duplikate verhindern; Angebote freiwillig.
-- [x] Portal in 30 % der Spezialräume, Interaktion E und Exit-Bestätigung.
-- [x] Shop maximal 2 Upgrades, 2 tatsächlich kaufbare unbesessene Waffen, 1 Heilung (+2 HP), 1 Schild (+4); nur gültige Angebote.
-- [x] Käufe atomar; kein doppelter Run-Gold-Zustand.
-- [x] Exit/Tod/Abbruch: 100 % / 50 % / 50 %; einmalige permanente Gutschrift.
-- [x] Ab Raum 45 Entscheidung Exit oder Endlos-Fortsetzung im selben Run.
-- [x] **VOR IMPLEMENTIERUNG KLÄREN:** Goldrundung bei 50 % und ungerader Menge, Gold-Drops, Shoppreise/-skalierung, Reihenfolge Portalchance/Typwahl. *(entschieden: D-062, D-064; Portal-Reihenfolge als Vorschlag D-058)*
-- [x] Transaktions- und Abschluss-Tests automatisieren.
+| ID | Ziel | Dateien/Ordner | Agent | Prüfung | Koop-Check (zusätzlich) |
+| --- | --- | --- | --- | --- | --- |
+| SV0 | *Erledigt 22.10.2026:* Namen bleiben, zwei Arten, Draufsicht ≈ 2/3 und Seitenansicht ≈ 1/3 (je Hälfte), ohne Medaillen, Krone im Koop (D-195 Ergänzung) | `docs/DECISIONS.md`, `docs/GLOSSAR.md` | Orchestrator mit dem Projektmitglied | D-Eintrag | – |
+| SV1 | ✔ *erledigt 22.10.2026, siehe Erledigt* **Schwung und Stampfen:** Tempo steigt beim Durchlaufen (1,3× → 2,0×, im Sturmlauf 2,6×), bleibt im Sprung, Verlust an Wand, Halt, Treffer; Stampfen (Landung auf Gegner, Rückfeder), Umrennen ab 1,8×; Haken `SideEnemy.on_stomped(player)` / `on_rammed(player)` für SV4 | `player/player_side_motion.gd`, neu `player/side/` (`side_momentum.gd`, Regeln mit TESTWERT) | `player-dev` | GUT `test_side_motion`, neu `test_side_momentum`; smoke_test 47 | Schwung ist Zustand am Spieler; Stampfen und Umrennen entscheidet der Host, der Client sendet nur Eingaben |
+| SV4 | ✔ *erledigt 22.10.2026, siehe Erledigt* **Gegner für den Lauf:** Reaktion auf Stampfen und Umrennen (Platzen, Wegschleudern, Treffer-Stopp kurz), neue Seiten-Gegner: Fledermaus im Sprungbogen, Stachel-Igel (nicht stampfbar), Schildträger (nur von oben); Gegnerketten-Bausteine für Pläne | `dungeon/side/side_enemy.gd`, neu `dungeon/side/enemies/` | `enemies-dev` | GUT neu `test_side_enemies`, combat_sim | Gegner rechnet der Host, Snapshots wie D-187 |
+| SV2 | ✔ *erledigt 22.10.2026, siehe Erledigt* **Sprungprobe:** Stufen 1–3 nach Tiefe und Gefahr, neue Elemente (bewegte Plattform, Sprungfeder, Kippplattform, Säge auf Schiene, einstürzende Brücke, Dash-Lücke, Wandsprung-Schacht), Pläne bis 22 Zeilen mit senkrechter Kamera und Vorausblick, Laterne als Rücksetzpunkt; 4 neue Pläne je Biom, Stufe für die alten; `SideBot` kann alle Elemente, Planregel „Bot schafft jeden Plan“ (nach SV1) | `dungeon/side/` außer `side_enemy.gd` und `enemies/`; neu `dungeon/side/elements/` | `rooms-dev` | GUT `test_side_layout`, `test_side_segment`, neu `test_side_elements`; smoke_test 47; `net_run_smoke side=1` | Plattform- und Sägen-Takt aus Run-Seed + Slot, nie aus `randf()`; der Host bewegt, Clients zeichnen nach |
+| SV3 | ✔ *erledigt 23.10.2026, siehe Erledigt* **Sturmlauf und Anteil:** neue Abschnitt-Art mit Plänen 120–200 Spalten (zwei Wege), Boost-Feld, Schrägen und Rampen, Zielbogen, Kombo, Ergebnisbanner mit Krone für den Ersten im Koop, ohne Zeitwertung und Medaillen; neue Regel in `SideWays`, an welchen Übergängen ein Abschnitt kommt (Seitenansicht ≈ 1/3 des Spiels, je Hälfte Sprungprobe/Sturmlauf, TESTWERT) (nach SV2) | neu `dungeon/side/rush/`, `dungeon/side/side_ways.gd`, `side_rules.gd`, `side_tiles.gd` (Schrägen), `side_camera.gd`; Banner-Haken in `ui/hud/` (Integrator) | `rooms-dev` | GUT neu `test_rush*`, `test_side_ways`; smoke_test 47 (Anteil der Abschnitte im Log); `net_run_smoke side=1` mit 2 Spielern | Wahl des Abschnitts und Ankunft des Ersten rechnet der Host; Krone über ein Netzereignis |
+| SV5 | **Tempo-Gefühl im Hindernislauf (D-216):** Geschwindigkeitslinien, Nachbild ab Höchsttempo, Staubspur, Kamera leicht weiter bei Tempo, Tür-Klang, Musik des Hindernislaufs; Stufe „Niedrig“ ohne Nachbild | `dungeon/side/side_player_fx.gd`, `components/visual/`, `audio/` (nach SV7) | `fx-audio-dev` | GUT, Screenshots (leise), Bildrate im Browser ≥ 50 fps | Optik nur lokal aus dem Zustand des Spielers |
+| SV6 | **Zahlen:** Anteil der Hindernisläufe (Ziel ≈ 25 % der Wege, D-216) und Spielzeit über ganze Runs messen, Münzen, Schwung-Werte; bei Bedarf mehr Lauf-Kombinationen ab Stufe 3 in `ObstacleRunPlans.RUNS`; Ergebnis als D-Eintrag | `SideRules`, `player/side/` (nur TESTWERT-Zahlen), `tools/balance_sim.gd` (Seitenansicht) | `balance` | balance_sim, Anteil und Bot-Zeit je Plan | Messung allein und mit 2 Bots |
 
-**Fertig, wenn:** Kein ungültiges Angebot erscheint, Abbuchung und Lieferung unteilbar sind, jeder Run genau einmal ausgezahlt wird und weder künstliche Preise noch eine unbegründete Rundung als verbindliche Regeln in den Code gelangen.
+**Neu 26.10.2026 (D-216):** Sprungprobe und Sturmlauf werden ein **Hindernislauf** (SV7); SV5 und SV6 gelten danach für den Hindernislauf (ohne Kombo, Krone, Boost; Anteil-Ziel etwa 25 % der Wege).
 
-### M5 – Dorf, Weltenwechsel und permanentes Speichern
+**Reihenfolge:** SV0 sofort; SV1 ‖ SV4 (getrennte Dateien) → SV2 → SV3 → SV7 → SV5 ‖ SV6. WK10 (Übungsgang, Station „springen“) nutzt nach SV1 schon den Schwung.
 
-**Ziel:** Vollständiger Start-/Rückkehr-Loop und zuverlässige Permanenz.
+### Strang F – Feinschliff aus dem Playtest vom 26.10.2026
 
-- [x] `village.tscn` mit DungeonEntrance (`Area2D`/E) und relevanten Spawnpunkten.
-- [x] `game.tscn` tauscht Dorf/Dungeon als aktive Welt aus.
-- [x] Player wird bei Dorf ↔ Dungeon neu erzeugt; innerhalb eines Dungeons bleibt Player erhalten.
-- [x] SaveManager mit Versionierung, Validierung und kontrollierter Behandlung defekter/fehlender Dateien.
-- [x] Nur permanentes Gold/Freischaltungen speichern; keine Run-Wiederaufnahme nach Neustart.
-- [x] Dorf-/Meta-Funktionsumfang und Preise **erst nach Teambeschluss** erweitern. *(eingehalten: Dorf ohne Meta-Funktionen)*
-- [x] Tests: Neustart, Save-Fehler, Duplikatgutschrift, Run-Verlust.
+| ID | Ziel | Dateien/Ordner | Agent | Prüfung | Koop-Check (zusätzlich) |
+| --- | --- | --- | --- | --- | --- |
+| FS1 | ✔ *erledigt 26.10.2026 (GUT `test_side*` grün inkl. neu `test_side_pixels`, side check PASS 32 Läufe 51,9–68,8 s, smoke_test 47 PASSED; dazu Hindernislauf vor jedem Champion statt zufällig, Anteil 21,7 %)* **Seitenansicht in Pixel-Art und dynamischer (D-218):** Doppelsprung-Effekt, Staub, Leitlinie der bewegten Plattform als Pixel; Spieler schwebt auf der bewegten Plattform (Bug); Sprünge dynamischer (Flip in der Luft bleibt); alle weichen Formen in `dungeon/side/` auf Pixel | `dungeon/side/**`, `player/player_side_motion.gd`, `player/player_side_art.gd`, `player/side/**` | `rooms-dev` | GUT `test_side*`, side check, smoke_test 47 | Optik nur lokal |
+| FS2 | ✔ *erledigt 26.10.2026 (GUT 2771/2778, die 4 roten nur `test_touch_options` aus FS3; neu `test_fx_pixel_draw` 14/14; combat_sim 36 PASS, boss_sim 149 PASS; validate 0 Fehler):* Zeichenhilfe `PixelDraw`, `PixelLine` (Ziellinien), `PixelRingWave`; außerhalb der Besitzliste noch mit weichen Zeichenbefehlen (prüfen): `spells/` (`spell_ring`, `spell_spark`, `will_o_wisp`), `talents/wind_runner_trail.gd`, `weapons/effects/ring_wave.gd` (kann an `PixelRingWave` abgeben), Projektilspur in `weapons/projectiles/projectile.gd`, `ui/boss_intro/`, `ui/hud/spell_slots_view.gd`, `ui/main_menu/`, `ui/menus/talent_tree/`, `ui/widgets/dashed_box.gd`, `world/village/home/home_moon_beam.gd`, `world/village/village_afford_marker.gd` · **Pixel-Effekte im Rest (D-218):** Ziel-Markierungen der Gegner am Boden (z. B. `lob_shell.gd`), Lava, Gift, Fallen, Spawn-Quellen, Modus-Effekte, Markierungen gefallener Mitspieler: weiche Kreise und Linien auf Pixel; gemeinsame Zeichen-Hilfe | `components/combat/`, `components/visual/`, `dungeon/environment/`, `dungeon/modes/`, `dungeon/rooms/ingredients/`, `dungeon/rooms/waves/`, `dungeon/rooms/campfire/`, `ui/hints/downed_markers.gd`, `enemies/turret/turret.gd` | `fx-audio-dev` | GUT, combat_sim, boss_sim | Optik nur lokal |
+| FS3 | ✔ *erledigt 26.10.2026 (GUT 2775/2778 grün, 3 ausstehend; validate 0 Fehler; i18n ok; Gerätetest offen)* **Größere Touch-Steuerung (D-219):** Sticks und Knöpfe größer, Option „Größe der Touch-Steuerung“ (Reiter Touch, „Größe“, Standard groß; Größen in mm über `TouchMetrics`, TESTWERT) | `ui/touch/**`, `player/input/touch*`, Option in `ui/options/` | `player-dev` | GUT `test_touch*`, `test_options*`, i18n-Check | je Gerät lokal |
+| FS2b | ✔ *erledigt 03.11.2026 (GUT 2827/2862, die 31 roten nur `test_save_merge` aus paralleler Spielstand-Arbeit; `test_fx_pixel_rest` 17/17, `test_fx_pixel_draw` 14/14, `test_side_pixels` 10/10; combat_sim 36 PASS, boss_sim 149 PASS; validate 0 Fehler; Screenshots offen: kein `cage`/`weston`):* Rest außerhalb der Besitzliste (prüfen): Wegweiser-Pfeil und Funkeln in `world/village/village_guide.gd` (gedrehte Textur statt `PixelArrow`), `ui/ui_kit.gd` `accent_line` (GradientTexture1D), `ui/flint_guide/flint_portrait.gd` (`draw_circle`), `enemies/turret/side_turret.gd` (Linie, Kreis, Bogen), `village_ambience.gd`/`chimney_smoke.gd` (Partikel mit Bruchskalen), Skalen auf Radius in `player/weapon_controller.gd` (Schwung) und `upgrades/effects/upgrade_effects.gd` (Explosion) · **Pixel-Effekte, Rest (D-218):** Zauber (`spells/`), Talent-Spur, Waffen-Ringe (`weapons/effects/ring_wave.gd` → `PixelRingWave`), Projektilspur, Boss-Auftritt, Zauber-Leiste, Hauptmenü, Talentbaum, `ui/widgets/dashed_box.gd`; Effekt-Sprites, die auf einen Radius skaliert werden, auf ganzzahlige Skalen runden (Treffer unverändert); `SidePixels` auf `PixelDraw` umziehen (`surface_row` mitnehmen); danach `world/village/home/home_moon_beam.gd`, `village_afford_marker.gd` (nach FS4) | `spells/`, `talents/`, `weapons/effects/`, `weapons/projectiles/`, `ui/boss_intro/`, `ui/hud/spell_slots_view.gd`, `ui/main_menu/`, `ui/menus/talent_tree/`, `ui/widgets/`, `components/visual/`, `dungeon/side/side_pixels.gd` | `fx-audio-dev` | GUT, combat_sim, boss_sim, side check | Optik nur lokal |
+| FS2c | ✔ *erledigt 03.11.2026 (GUT 2908/2913, 0 rot, 5 riskant/ausstehend; neu `test_fx_pixel_leftovers` 11/11; combat_sim 36 PASS, boss_sim 149 PASS; validate 1425/0; Screenshots offen: kein `cage`/`weston`; dazu Dorf-Partikel bei „Lichteffekte: Niedrig“ aus wie alle Umgebungspartikel):* **Pixel-Effekte, letzte weiche Stellen aus FS2b (D-218):** Wegweiser-Pfeil im Dorf als `PixelArrow.texture_for` ohne Drehung, Funkeln der Spurpunkte gestuft (Meldungen #e5d0f6c6, #6ce10692); `UiKit.accent_line` als gestufte Textur (nearest); Rahmenring im Flint-Porträt als `PixelDraw.disc`/`ring` im UI-Pixel; Ziellinie, Kreis und Bogen der Seiten-Geschütze über `SidePixels`; Dorf-Partikel (`village_ambience.gd`, `chimney_smoke.gd`) mit ganzen Skalen; Schwung (`player/weapon_controller.gd`) und Explosion (`upgrades/effects/upgrade_effects.gd`) auf ganze Skalen gerundet, Trefferflächen unverändert; Stufe „Niedrig“ der Lichteffekte beachten, Licht, Dunkelheit, Flints Schein und Nachbearbeitung bleiben weich | `world/village/village_guide.gd`, `ui/ui_kit.gd`, `ui/flint_guide/flint_portrait.gd`, `enemies/turret/side_turret.gd`, `world/village/village_ambience.gd`, `world/village/chimney_smoke.gd`, `player/weapon_controller.gd`, `upgrades/effects/upgrade_effects.gd`, `tests/unit/test_fx_pixel*` | `fx-audio-dev` | GUT, combat_sim, boss_sim | Optik nur lokal |
+| FS4 | ✔ *erledigt 26.10.2026:* `tools/newcomer_sim.gd` (Modus `guided` oder `wander`, Lesen `slow`, `fast` oder `skip`, Protokoll als Markdown); gelaufen: guided 3× (langsam, schnell, überspringen), wander Seeds 1–3; Befundliste im Bericht an den Orchestrator; validate 0 Fehler, GUT bis auf `test_touch_options` (FS3 in Arbeit) grün. **Durchlauf als neuer Spieler:** Bot spielt mit frischem Stand von Anfang an (Welt anlegen, Flint-Rundgang, Dorf erkunden mit zufälligem Herumlaufen, Übungsgang, erste Räume) und protokolliert, was erklärt wird, wo er hängen bleibt und wie lange er bis zum Dungeon braucht; Befunde als Liste | neu `tools/newcomer_sim.gd`, `tests/manual/` | `village-dev` | Lauf allein und mit zufälligem Herumlaufen, Bericht | – |
+| FS5 | ✔ *erledigt 28.10.2026 (GUT 2809/2813, 4 pending, 0 rot; validate 1414/0; `newcomer_sim` guided; i18n ok)* **Flints Warteschlange mit Vorrang (Befund P1-1 aus FS4):** Tour zum aktuellen Raum vor allgemeinen Hinweisen, Raum-Tour verwerfen, wenn der Raum verlassen ist, „erstes Seelentor“ nach beantwortetem Dialog verwerfen, keine anhaltende Tour in der Seitenansicht, Seitenansicht-Hinweis sofort; Steuerungs-Hinweise (`BASICS`) nach geschafftem Übungsgang weglassen; im Übungsgang ersetzt der Hinweis der neuen Station den laufenden; im Koop wartet nicht die ganze Gruppe auf schon bekannte Hinweise | `companions/guide/**`, `dungeon/modes/room_flint.gd`, `dungeon/tutorial/**`, `online/net_guide.gd` | `player-dev` | GUT `test_flint*`, `test_tutorial*`, `test_net_guide*`, `newcomer_sim` guided/wander | Vorrang und Verwerfen entscheidet der Host, Clients zeigen nur |
+| FS6 | ✔ *erledigt 28.10.2026 (Nachweis wie FS5; Zielzeile `VillageGoal`, Sätze für aufgegangene Gebäude)* **Einstieg im Dorf (D-220):** Spur und Pfeil nach 45 s ohne Annäherung stärker; Rundgang ohne gesperrte Gebäude (die erklärt Flint beim Aufgehen), letzter Satz nennt Laufen und Benutzen; Zielzeile nach dem ersten Run mit dem nächsten Schmiede-Ziel, auch im Zuhause | `world/village/**` | `village-dev` | GUT `test_village*`, `newcomer_sim` | Wegweiser nur lokal |
+| FS7a | ✔ *erledigt 03.11.2026 (GUT gesamt 2908 von 2913 grün, 5 ausstehend/riskant, 0 rot; `test_village*` 166/166 vor dem Neu-Test, neu `test_village_menus_layout` 12/12; validate 1425/0; Screenshots per Software-Vorschau, `cage`/`weston` fehlen)* **Dorf-Menüs lesbar (Meldungen 23./26.10.2026: #e0d2989d, #f6fe6427, #6bdaa672, #d1a7f411):** Schmiede-Seite mit klarem Layout und lesbaren Texten, Schließen-Knopf in allen Gebäude-Fenstern immer sichtbar (nicht unter dem Scrollbereich), Fenster passt bei 1280×720 und hochkant | `ui/menus/village_ui.gd`, `ui/menus/modal.gd` | `village-dev` | GUT `test_village*`, Screenshots (leise) | nur lokale UI; *Nachtrag Talentbaum 03.11.2026: Kerzen-Altar wie die Gebäude-Fenster (Kopf und Schließen fest, nur Pfade/Details scrollen, Höhe aus `max_panel_height()`, auf Touch rücken die Spalten zusammen, damit das X im Bild bleibt), `test_talent_tree_layout` 4/4, `test_talent*` 56/56, `test_home*` 14/15 (1 riskant, alt), validate 1428/0* |
+| FS7b | ✔ *erledigt 03.11.2026 bis auf Raum 22 (GUT `test_side*` und `test_hunt*` grün inkl. neu `test_side_look`, `test_hunt_intro`; GUT gesamt 2907 von 2913 grün, 1 Fehler in `test_fx_pixel_leftovers` (FS2b, in Arbeit), Rest ausstehend/riskant; side check PASS 32 Läufe 51,9–68,8 s; smoke_test 47 PASSED; validate 0 Fehler). Schweben, Leitlinie, Schatten und Dash waren mit FS1/SV7 schon behoben; neu: Sprint und Stampfen in den Farben des Looks, Kippplattform ohne Drehung mit ganzer Platte, der Gekrönte schaut schon im Countdown. Raum 22 (Türsturz über der Tür) liegt in `dungeon/environment/doors/` → offen* **Seitenansicht und Jagd (Meldungen 26.10.2026: #31d6e702, #b7061050, #e0486234, #9aeff0be, #d4f9d57f, #5d3cb8f7, #51c557a8):** Figur verliert beim Rennen die Farbe, Spieler schwebt, Schatten und Bruchtextur der Plattform, veralteter Dash-/Leertasten-Hinweis, Gekrönter in der Jagd sofort gefangen, Raum 22 Schleimgrotte | `dungeon/side/**` (außer `side_pixels.gd`), `player/player_side_art.gd`, `player/player_side_motion.gd`, `dungeon/modes/hunt/**` | `rooms-dev` | GUT `test_side*`, `test_hunt*`, smoke_test 47 | Jagd-Entscheidung beim Host |
+| FS7c | ✔ *erledigt 03.11.2026 (GUT neu `test_door_sealed_way` 3/3, `test_hunt_chase` 2/2, `test_hunt_intro` und `test_enemy_hunt_flight` 12/12; GUT gesamt 2915 von 2922 grün, 2 rot nur in paralleler Arbeit (`test_souls_mode` an `souls_rules.gd`, `test_talent_tree_layout` FS7a), 5 ausstehend/riskant; smoke_test 47 PASSED (2778 Prüfungen, 5 Abzweige, 10 Seitenabschnitte); validate 1428/0). Türsturz eines versiegelten Abzweig-Tors wird nach dem Ausblenden des Wegs aus dem eigenen Raum neu gebaut; Gekrönter ×1,25, Start links der Empore (Verfolger-Messung Säulenhalle 2,8 → 5,5 s, Höhle 11,2 s); smoke_test meldet hängende Seitenabschnitte mit `SIDE DIAGNOSIS`* **Folgepaket zu FS7b:** (1) Meldung #51c557a8, Raum 22 Schleimgrotte (`zwei_kammern`, zwei Ausgänge): T-förmiges Stück über dem Nordtor (Türsturz `Lintel3–5` aus `door_view.gd`, kopiert vor dem Fels-Füllen des nicht genommenen Zweigs) – Ursache bestätigen, beheben, Test; (2) Jagd zu leicht (D-213): `FLEE_SPEED_FACTOR` 1,1 → etwa 1,25 (TESTWERT), Startmarke `9` in `jagd_saeulenhalle.txt` und `jagd_l.txt` in die Hallenmitte (Plankommentar „der Gekrönte in der Mitte“), Jagd bleibt schaffbar; (3) `tools/smoke_test.gd`: Diagnosezeile, wenn der Bot in einem Seitenabschnitt hängt (Eingabesperren, offener Dialog, Füße, Tür) | `dungeon/environment/doors/**`, `dungeon/modes/hunt/**`, `dungeon/rooms/plans/modes/jagd_*.txt`, `tools/smoke_test.gd` | `rooms-dev` | GUT `test_door*`, `test_hunt*`, gesamt; smoke_test 47 | Jagd-Entscheidung beim Host, Tempo gilt für alle Spieler gleich |
 
-**Fertig, wenn:** Start im Dorf, Dungeon-Eintritt, Tod/Exit, dauerhafte Goldübertragung und Neustart reproduzierbar funktionieren und Run-Zustände nach Neustart nicht wiederhergestellt werden.
+### Strang L – Moderner Look (D-174, kein Release-Tor)
 
-### M6 – HUD, Pause, Integration und MVP-Abnahme
+**Schon gebaut, nicht neu planen:** Licht-Schein und Biomstimmung (D-141), Lichtprofil je Raum, weiche Kamera, Squash and Stretch in der Seitenansicht, aufspringende Dialoge, Dorf mit Tageszeit, Schatten unter Figuren. **Regel:** Jedes Paket hat eine Stufe „Niedrig“ (Option „Lichteffekte“) und hält im Browser und auf Android die Bildrate (60 fps, mindestens 50, TESTWERT).
 
-**Ziel:** Spielbarer und getesteter MVP im echten Team-Repository.
-
-- [x] Kompaktes Rand-HUD, drei Herzen/Viertelherzen, Schildsymbol/Zahl, Run-Gold und Waffenstatus.
-- [x] Schadenszahlen über Gegnern, HP-/Schild-Unterscheidung, Trefferfeedback.
-- [x] Alle Shop-/Waffen-/Upgrade-Menüs und Tab-Übersicht pausieren die Simulation; Esc-Pause ebenso.
-- [x] Projektile, Physik und gameplayrelevante Timer sind während Pause eingefroren, Menüs bleiben bedienbar.
-- [ ] Manuelle E2E-Durchläufe über Raumzyklus, Portal und Tod. *(automatisierter E2E-Lauf über 47 Räume ✓; manueller Durchlauf durch das Team offen)*
-- [ ] Automatisierte Tests für Damage, Upgrades, Economy, Save; manuelle Tests für Streaming, Input, HUD/UI. *(automatisiert ✓ 73 Tests + 4 Simulationen; manuelle Tests offen)*
-- [ ] Alle offenen MVP-blockierenden Entscheidungen umgesetzt und in `DECISIONS.md` begründet; verbleibende Nach-MVP-Arbeiten separat markieren. *(Blocker entschieden; nicht blockierende Restpunkte in Abschnitt 3)*
-- [ ] Release via geprüftem Pull Request in den Haupt-Branch und Versions-Tag. *(offen: GitHub)*
-
-**Fertig, wenn:** Eine Person aus dem Team das Projekt frisch klonen, starten, vom Dorf aus einen Run spielen und korrekte Rückkehr/Goldspeicherung nachweisen kann; definierte GDD-Abnahmetests bestehen; keine unbegründeten Wirtschaftsannahmen im Release stehen.
-
-### M7 – Atmosphäre, Shader und Game Feel
-
-**Ziel:** Das Spiel wirkt lebendig und bedrohlich.
-
-- [x] Dungeon grundsätzlich abgedunkelt, Lichtkreis um den Spieler, Fackeln/Projektile/Explosionen leuchten (D-067).
-- [x] Extra-dunkle Räume ab Raum 6; Blendung durch Schattenwesen.
-- [x] Sprite-Shader: Treffer-Weißblitz, Auflösen beim Tod, Elite-Umriss.
-- [x] Bildschirm-Shader: Schaden-Rand, pulsierende Low-HP-Vignette.
-- [x] Screenshake mit Trauma-System, Hitstop, Partikel (Treffer, Tod, Zerbrechen), Zeitlupe beim Tod.
-- [x] Banner „Raum geschafft!“/Boss-Titel; Dialoge erst nach Verzögerung (D-070).
-
-### M8 – Audio
-
-- [x] Soundeffekte für Waffen, Treffer, Tod, Dash, Gold, Heilung, Türen, Fallen, Stun, Blendung, UI.
-- [x] Chiptune-Musik: Dorf, Dungeon, Boss; Überblendung beim Wechsel. *(neu komponiert, D-072)*
-- [x] Audio-Busse `Music`/`SFX`, Lautstärkeregler im Pausemenü.
-- [x] **Neu:** Eigener Mauszeiger (Fadenkreuz im Spiel, Pfeil in Menüs, D-071).
-- [x] **Neu:** Spezialräume hell, Lichtkreise in Pixel-Optik (D-067).
-
-### M9 – Erweitertes Gameplay
-
-- [x] Skelett-Schildstoß mit Stun 0,8 s (D-066).
-- [x] Schattenwesen (blendet) und Bomber (explodiert) (D-069).
-- [x] Elite-Gegner: Schnell, Gepanzert, Explosiv.
-- [x] Stachelfallen und zerstörbare Kisten/Fässer mit Gold/Herz.
-- [x] Drei Bosse: Knochenkönig, Schleimkönigin, Schattenlord (D-065).
-
-### M10 – Balance und Abschluss
-
-- [x] Rundung aufrunden (D-062), Endlos ohne Abschwächung (D-063), Werte als TESTWERTE (D-064).
-- [x] Automatisierte Tests und Smoke-Test für alle Erweiterungen.
-
-### M11 – Endlos und Schwierigkeit (D-073 … D-077)
-
-- [x] Immer endlos, Boss alle 15 Räume, Portal nach jedem Boss.
-- [x] Neue Schwierigkeitskurve, Wellen, Schild-/Heilungs-Nerf, Champions.
-- [x] Biome mit eigenen Gegner-Tabellen und Farbstimmung; neue Gegner Splitterschleim, Golem, Nekromant; 4. Boss Glutgolem.
-- [x] Boss-Phasen, gefährlichere Champions, Biom-Gefahren (Agent „Gegner & Bosse“).
-- [x] Balance mit Bot-Simulation messen und nachjustieren (Agent „Balance“).
-
-### M12 – Lesbarkeit und Effekte
-
-- [x] Gegner-Kennzeichen und Ersthinweise (D-079).
-- [x] Kein Schwarz um die Räume, Schatten unter Figuren.
-- [x] Post-Processing: Treffer-Farbversatz, Kippen bei Stun, Unschärfe bei Blendung, Low-HP-Entsättigung.
-
-### M13 – Waffen
-
-- [x] Spezialangriff (rechte Maustaste) je Waffe, Schwert-Combo.
-- [x] Zwei neue Waffen (Dolche, Kriegshammer).
-
-### M14 – Dorf und Meta-Progression (D-078)
-
-- [x] Begehbare Gebäude mit stimmigen Proportionen.
-- [x] Schmiede, Handelsposten (Seelenkristalle, Proviant), Chronik, Gilde (Multiplayer vorbereitet).
-
-### M15 – Eigene Grafiken (Claude Design)
-
-- [x] Grafiken laut [SPRITES_V2.md](design/sprites/SPRITES_V2.md) erzeugt und eingebaut (Gegner, Bosse, Kennzeichen, Biome, Dorf, Icons).
-- [ ] Waffen-Grafiken aus SPRITES_V2 §8 (Dolche, Kriegshammer, Effekte). *(Hinweis 15.10.2026: laut D-099 und SPRITES_V3 §1 geliefert und eingebaut; Haken nach Prüfung setzen)*
-
-### Weitere Roadmaps (nach dem MVP)
-
-Diese Themen sind zu groß für einzelne Meilensteine und haben eigene Pläne. Anforderungen: [PRD.md](PRD.md) Abschnitt 7.
-
-| Roadmap | Inhalt |
-| --- | --- |
-| [ROADMAP_AUSBAU.md](ROADMAP_AUSBAU.md) | **aktuell:** Phase 1 spielbar machen, Phase 2 Räume, 2b Räume v2 mit Minispielen, 2c Makeover |
-| [ROADMAP_MULTIPLAYER.md](ROADMAP_MULTIPLAYER.md) | Phase 3: Schnelles Spiel, Testversion für Freunde, Skalierung, Gilden, Ranglisten, Server, Steam, Release |
-| [ROADMAP_CROSSPLAY.md](ROADMAP_CROSSPLAY.md) | nach dem Multiplayer: Google Play, App Store, Crossplay |
-| [ROADMAP_KI_BOSS.md](ROADMAP_KI_BOSS.md) | **Idee für später:** KI-generierte Wunschbosse („Traumweber“), Konzept in [KONZEPT_KI_BOSS.md](KONZEPT_KI_BOSS.md) |
-
-**Reihenfolge (D-088, D-106):** zuerst ROADMAP_AUSBAU (Phasen 1, 2, 2b, 2c), danach ROADMAP_MULTIPLAYER (Phase 3, Crossplay schließt an) und ROADMAP_KI_BOSS (Phase 4). Neuer Code hält sich an die Multiplayer-Leitplanken (Koop-Check in ROADMAP_AUSBAU).
-
-## 3. Offene Entscheidungen und Blocker (vor dem jeweiligen Feature klären)
-
-| Priorität | Entscheidung | Spätestens vor | Aktueller Platzhalter |
+| ID | Ziel | Dateien/Ordner | Agent |
 | --- | --- | --- | --- |
-| ✅ | Rundung der 50-%-Auszahlung bei ungeradem Restgold | – | **Entschieden: aufrunden (D-062)** |
-| ✅ | Basis-Gold-Drops, Shoppreise und Preis-/Goldwachstum | – | **Entschieden: TESTWERTE (D-064)** |
-| ✅ | Basiswerte Gegner (HP/Schaden/Tempo) und Spielertempo | – | **Entschieden: TESTWERTE (D-064)** |
-| Hoch | Kleine Schildgewinne >50: Restwertführung oder einmalige Rundung | M1/M3 | Einmalige Rundung auf 0,5 (Formel aus §6) |
-| Mittel | Portalziehung gegenüber Spezialraumwahl | M4 | Typ zuerst, Portal unabhängig (D-058) |
-| ✅ | Bossdesign, besondere Bossfaktoren, Endlos-Skalierung ab Raum 46 | – | **Entschieden: drei Bosse (D-065), Endlos ohne Abschwächung (D-063)** |
-| Mittel | Gleichzeitige ON_KILL-Auslöser im selben Frame | M3 | Jeder Kill einzeln, seriell |
-| Mittel | Bounds/Feedback für Schadenszahlen, Knockback | M6 | Knockback-Werte in den `.tres` (PLATZHALTER) |
-| Mittel | Finale Resource-Properties, Speicherformat und Migration | vor M5 | ConfigFile v1 (D-059), Migration noch keine |
-| Mittel | Explosion „Explosiver Treffer“: Radius und Regel für Schwert/Pfeile | M3 | 48 px, eine pro Angriffsinstanz (D-056) |
-| Teamtechnik | CI, Exportziel, Branch-Schutz auf GitHub | M0 / Release | – (CI und Exporte: ROADMAP_CROSSPLAY CP7) |
+| LK0 | Look-Ziel: Galerie des heutigen Stands, Referenzen (Dead Cells, Eastward, Celeste), Briefing an Claude Design (SPRITES_V13 Teil A), D-Eintrag | `tools/scene_gallery.gd` (nur ausführen), `docs/design/` | Orchestrator |
+| LK1 | Licht 2.0: weiches Bloom in der Lichtfarbe, weiche Schatten von nahen Lichtquellen weg | `components/visual/` | `fx-audio-dev` |
+| LK2 | Unschärfe hinter Menüs, weiche Übergänge Dorf ↔ Dungeon | `ui/effects/`, Haken `ui/menus/modal.gd` | `fx-audio-dev` |
+| LK3 | Lebendige Welt: Wind in Gras und Stoff, Staub im Licht, Funken, Glühwürmchen | `components/visual/`, Haken in `dungeon/environment/deco/`, `world/village/` | `fx-audio-dev` |
+| LK4 | Squash and Stretch auch von oben (Dash, Landung, Treffer, Sprünge, Münzen, Truhen) | `components/visual/sprite_fx.gd`; Haken `player.gd`, `enemy_base.gd` | `fx-audio-dev` |
+| LK5 | UI in Bewegung: Hauptmenü mit Flint, Knopf-Animationen, HUD-Ereignisse (Gold fliegt in die Kasse, Rang-Aufstieg) | `ui/main_menu/`, `ui/hud/`, `art/ui/theme.tres` | `player-dev` |
+| LK6 | Dorf heller und lebendiger; Höhen und Tiefen: Ebenen, halbe Stufen, Treppen, Eingang am tiefsten Punkt (D-205, Mockup von Claude Design) (D-174 OFFEN: Palette heller?) | `world/village/`, `tools/generate_village.py` | `village-dev` |
+| LK8 | *gebaut 26.10.2026 (`tools/generate_flint.py`, `FlintShine`; GUT 2736/2740 grün, alle Flint-Tests grün – `test_flint*` 78, `test_companion*` 40 –, der eine Fehler `test_net_makeover` Seitenansicht-Dash gehört zum Hindernislauf-Paket; smoke_test 47 und combat_sim bestanden); offen: Spiel-Screenshots, weil `cage`/`weston` fehlt (Vergleichsbilder aus dem Generator)* **Flint wie auf der Website (D-217):** Begleiter- und Porträt-Bilder nach der Website-Figur erzeugen (Umriss, Wachs mit Glanz, kleine Augen, rosa Wangen, mehrstufige flackernde Flamme), V13c-Flint ersetzen; im Spiel weicher atmender Schein und aufsteigende Funken an der Flamme, Stufe „Niedrig“ ohne Funken | `companions/flint/`, `ui/flint_guide/`, `art/companions/flint/`, `art/ui/flint_guide/flint_portrait_*`, neu `tools/generate_flint.py` | `player-dev` | GUT `test_flint*`, Screenshots (leise) von Begleiter und Erklär-Ecke | Funken und Schein nur lokale Optik |
+| LK7 | Moderne Musik: Weg festlegen (Komponist oder Werkzeug, D-174 OFFEN), dann Dorf, Biome, Bosse neu | `audio/music/`, `components/audio/`, `docs/AUDIO.md` | `fx-audio-dev` |
 
-**Regel für Fortschrittsupdates:** Abgehakt am 13.10.2026 auf Basis der lokalen automatischen Prüfungen (Abschnitt 1); offene Punkte sind markiert. Nach dem Merge ins Team-Repo erneut prüfen. Neben jeder abgeschlossenen Teilaufgabe bei Bedarf **MR/Commit, Tester, Datum** notieren. Das GDD selbst ist **kein Nachweis einer Implementierung**.
+**Reihenfolge:** LK0 zuerst; LK1 ‖ LK5 ‖ LK6; LK2, LK3, LK4 nacheinander (alle in `components/visual/`); LK7, sobald der Weg entschieden ist. LK5 erst nach KE1 (beide in `ui/main_menu/`).
 
-**Weiterlesen:** [PRD.md](PRD.md) · [ARCHITECTURE.md](ARCHITECTURE.md) · [TECHSTACK.md](TECHSTACK.md) · [DECISIONS.md](DECISIONS.md)
+## Bereich D – Zum Schluss: KI-Bosse und Party-Modus
+
+Konzept: KONZEPT §11 (volle frühere Fassung in Git). **KI1, KI2 und KI9 brauchen weder KI noch Server** und dürfen früher laufen, wenn ein Agent frei ist.
+
+| ID | Ziel | Agent |
+| --- | --- | --- |
+| KI0 | Entscheidungen: Bausteine statt Freitext, Kosten und wer sie trägt, echte Personen (Team und Fachanwalt), Marken nur als freie Anlehnung, Bild-Anbieter, Platz im Run und Belohnung, Altersfreigabe mit KI-Inhalten | Orchestrator mit dem Projektmitglied |
+| KI1 | Bosse aus JSON + PNG zur Laufzeit laden (`BossSpec` v1, `BossSpecLoader`, prozedurale Animation, Knochenkönig als JSON, Testarena aus `user://dreams/`), böswillige JSONs werden abgelehnt | `enemies-dev` |
+| KI2 | Baukasten erweitern (zielsuchend, abprallend, umkreisend, Spur, Strahl), Punkte-Budget je Schwierigkeit, Fairness-Regeln fest, Fuzz-Test mit 500 Bossen, Baustein-Katalog | `enemies-dev`, Zahlen `balance` |
+| KI3 | **Plattform:** `POST /dreams`, `GET /dreams/{id}`, Claude mit strukturierter Ausgabe, Moderation in drei Stufen, Kontingent und Kosten je Job, Testsammlung mit rund 50 Wünschen | `api-dev` |
+| KI4 | **Plattform:** Sprite-Pipeline im Spielstil (Stilteil, Referenz, Nachbearbeitung 64×64, Palette, Bildprüfung), unter 3 Minuten | `api-dev` |
+| KI5 | Im Spiel: Schrein des Traumwebers am Lagerfeuer, Wunsch-Dialog mit Bausteinen (Touch, Gamepad), „Der Traumweber webt …“, Wunschboss ersetzt den nächsten Miniboss, Fallbacks, Melden | `enemies-dev`, `player-dev` |
+| KI6 | Arena der Albträume im Dorf, Galerie, Teilen per Code (nach dem Release möglich) | `village-dev` |
+| KI7 | Koop: Host lädt und verteilt den Boss, Skalierung, Gilden-Galerie | `player-dev` |
+| KI8 | Release: Steam-Angaben zu KI-Inhalten, Admin-Moderation, Datenschutz, Kostenwarnung und Abschalter | `api-dev`, `admin-dev` |
+| KI9 | Clip teilen: Stufe 1 Bildkarte nach jedem Bosskampf (Bossname, Raum, Logo, Einladungslink) auf PC, Browser, Android; Stufe 2 Kurzclip, Stufe 3 Plattform-Werkzeuge später | `fx-audio-dev`, `player-dev` |
+| PA0 | Party-Entscheidungen (Runden, Wertung, Belohnung, Teams, online oder lokal, Bots) | Orchestrator mit dem Projektmitglied |
+| PA1 | Party-Rahmen: Modus „Party“, Lobby mit Raumcode und Link, Rundenablauf, Punktestand, Siegerbild | `player-dev` |
+| PA2 | Drei erste Wettkampf-Minispiele (Seelen sammeln, Einsturz, Prüfungs-Rennen) mit eigenen Party-Regeln | `rooms-dev` |
+| PA3 | Weitere Minispiele, Clip am Ende, Feinschliff nach Playtest | `rooms-dev`, `player-dev` |
+
+**Reihenfolge:** KI0 → KI1 → KI2 → KI3 ‖ KI4 → KI5 → KI7 → KI8 (KI6 und KI9 Stufe 2/3 dürfen nach dem Release). Party: PA0 → PA1 → PA2 → PA3, nach dem Release (D-179).
+
+## Release-Tor (Vorschlag; KI-Bosse bestätigt 22.10.2026)
+
+Released wird auf allen Versionen gemeinsam – Browser, Steam, Android, iOS (D-179) –, erst wenn diese Pakete mit Nachweis abgehakt sind. Öffentlich (Social Media) geht es erst ab dem Release; die Website beschreibt den Release-Umfang schon wie vorhanden ([LAUNCH.md](LAUNCH.md) §1).
+
+| Bereich | Muss vor dem Release fertig sein | Darf danach kommen |
+| --- | --- | --- |
+| A | KE1–KE10, WK1, WK2, WK5, WK7, WK8–WK12 | WK3, WK4 |
+| B | KF3–KF11, MP0, MP2b, MP4–MP10 (mit MP8b), WK6, CP0, CP2, CP3, CP4, CP7 | CP6 |
+| C | CR1, CR2, CR5, ER1 (Vorschlag), SV1–SV4, SV7, SV6 (Vorschlag), SP1, GR1 (für alles, was im Tor ist), BA1 | CR3, CR4, SV5, Strang L |
+| D | KI0–KI5, KI7, KI8, KI9 Stufe 1 (D-179, bestätigt 22.10.2026) | KI6, KI9 Stufe 2/3, PA0–PA3 |
+
+## Erledigt (Demo, bis 18.10.2026)
+
+Einzelheiten stehen in den D-Einträgen, im Code und in der Git-Historie (frühere Roadmaps: z. B. `git show 6f6eab3:docs/ROADMAP_MULTIPLAYER.md`).
+
+| Was | erledigt | D |
+| --- | --- | --- |
+| Phase 1 Spielbar (A1–A10, B1–B4, C1–C3, D1, UI1, UX1–UX3, BI1, BI2, MM1) | 14.10.2026 | D-087–D-118 |
+| Phase 2 Räume, 2b Rework, 2c Makeover (2b-0, 2b-G, R1–R9, M1–M5, M3b, Truhen-Nischen, Leiter-Wege) | 14.–18.10.2026 | D-120–D-144, D-186, D-189 |
+| MP1, MP1b, MP2, MP3 (Koop-Grundlage, gemeinsamer Run) | 14.10.2026 | D-119–D-126 |
+| MP8 großteils (Gilden, Gildenräume, Gildenkasse) | 16.10.2026 | D-147, D-161 |
+| MP2b Einladen per Link (gebaut, Abnahme offen) | 18.10.2026 | D-190 |
+| MP5 Teil (Licht der Mitspieler, Pfeil am Rand, Fallen, Flüche, Händler, Seitenwege des Hosts) | 18.10.2026 | D-191 |
+| KF0, KF1 (Fortschritt-Übersicht), KF2 (Konto-Level lokal); Plattform KF3 (XP am Konto) und KF8 (Cloud-Welten) | 18.10.2026 | D-188 |
+| KE0 Entscheidungen zum Kern-Umbau | 22.10.2026 | D-194, D-196 |
+| KE8b Zuhause klein und lebendig nach Playtest (11×7, drei Fenster nach Tageszeit, Türöffnung, Einrichten sichtbar, Spielstand v7); Nachweis: `scripts/check` ok (validate 1462/0, GUT 3085/3093, 8 ausstehend, 0 Fehler), smoke_test 47 PASSED, i18n ok, Screenshots Tag/Dämmerung/Nacht/Einrichten | 04.11.2026 | D-228 |
+| Welle 6: WK13 ein Flint je Gruppe (D-225), KE9b Champion-Kristall als Chance, WK5/WK7 Dorf-Deko und Möbel mit Spielstand v6, NetVillage (Gäste sehen das Dorf des Hosts), KF6 Konto-Panel, Grafik V13e; Plattform KF5 Spieler-Login und KF11 (PR #6, 542/542); Nachweis: `scripts/check` ok (validate 1459/0, GUT 3069/3077, 8 ausstehend, 0 Fehler), smoke_test 47 PASSED (10 Hindernisläufe = 21,7 %), combat_sim, boss_sim, i18n ok, net_run_smoke 2 Spieler bis auf die Zufallsprüfung MP5b grün | 04.11.2026 | D-224–D-227 |
+| Welle 5: FS7a Dorf-Menüs lesbar (Schließen fest, Schmiede als Tabelle, Pixel-Pfeile im ganzen Spiel, Talentbaum), FS7b/FS7c Seitenansicht und Jagd (Farbe beim Rennen, Kippplattform, Gekrönter, Türsturz Raum 22), FS2b/FS2c letzte weiche Effekte, KF9 Cloud-Abgleich, KE9 Wirtschaft (weniger Kristalle, Champions zahlen Gold), Sturz vor einem Seitenabschnitt sperrte die Eingabe für immer (`PlayerFall.cancel`); Plattform-PR #4 (KF3b, Logger, Admin-Passwort, WEB1); Nachweis: `scripts/check` ok (validate 1428/0, GUT 2917/2922, 5 ausstehend), smoke_test 47 PASSED (10 Hindernisläufe auf 46 Wegen = 21,7 %), combat_sim, boss_sim | 03.11.2026 | D-221–D-223, Nachtrag D-114 |
+| Welle 1: KE1 (Gefahrenstufe, Rang, Talentpunkte, Gesehen-Merker je Konto), KE2 (Gefahr im Dungeon), KE6 (Talentbaum Daten und Wirkung, angeschlossen), WK1 (Flint als Begleiter und Lichtquelle); Plattform KF3b (Rang, Konto-Zustand), WEB1 (Namen); Nachweis: GUT 2242/2245 (3 pending), validate 1251/0, smoke_test 47 mit G 0 und G 6, combat_sim mit allen Pfaden, boss_sim; Plattform 469/469 Tests | 22.10.2026 | D-196–D-198 |
+| SV7 Hindernislauf statt Sprungprobe und Sturmlauf (D-216): Läufe aus drei geprüften Stücken, etwa 60 s, kein Umrennen, kein Dash in der Seitenansicht, Anteil ≈ 25 %; LK8 Flint wie auf der Website (D-217): `tools/generate_flint.py`, Schein und Funken; Feedback 26.10. (Dorf-Lichtpunkte in Pixel-Grafik, Schatten und Einsturz-Geisterbild in der Seitenansicht); Nachweis: side check 32 Läufe 51,9–68,8 s, smoke_test 47 PASSED (14 Läufe auf 46 Wegen), `net_run_smoke side=1` PASSED, GUT `test_side*` 159/159, `test_flint*` 78/78; `scripts/check` ok (validate 1401/0, GUT 2748/2751, 3 pending), i18n CSV ok | 26.10.2026 | D-216, D-217 |
+| Playtest 23.10.2026 (30 Meldungen) und Welle 4: WK12 Dorftiere, SV3 Sturmlauf (12 Pläne, Anteil-Regel, Krone/Kombo im Koop), schwerer ab Raum 1 (D-213), Gegner über Treppen (verdeckt gemalte Navigation), Einsturz bei Stillstand, Flamme von zwei Seiten, Flint folgt locker und schweigt online, Gruppen-Erklärungen im Koop (D-215), Dorfrand dicht, Kanten/Tunnel/Seelentor/Prüfung; Audio Tierlaute und Boost; Godot-Wrapper mit Speichergrenze (AGENTS §9); Nachweis: `scripts/check` ok (GUT 2754/2757, 3 pending), smoke_test 47 PASSED (2917, Seitenanteil 30,9 %), combat_sim, boss_sim, i18n CSV ok | 23.10.2026 | D-213–D-215, Nachträge D-195, D-201, D-206, D-212 |
+| Flint-Runde: WK9 Dorf-Rundgang, WK10b Übungsgang ohne verdeckende Einblendungen, WK11 Raumarten (23) durch Flint, Tastenkarten durch Flint ersetzt (`FlintControls`), Flint-Zeichenebene, Lichtkreis beim Spieler (D-212), Seitenansicht-Kamera; Balance D-210 (Tiefe); Nachweis: GUT 2647/2650 (3 pending), validate 1374/0, smoke_test 47 (Seeds 15, 16, Zufall), combat_sim, boss_sim, net_run_smoke; `side=1` 4 von 6 grün (2 wechselnde Fehler offen) | 22.10.2026 | D-210–D-212 |
+| Welle 3: KE5 (Handelsposten, Proviant, Rückkehrstein G), KE8 (Zuhause innen, Talentbaum am Altar), WK10 (Übungsgang mit Flint), SV2 (Sprungprobe Stufen 1–3, 7 Elemente, 16 Pläne), CR5 (Seelen allein), CR6 (Emporen halbe Höhe), Bosstor ohne Tunnel, Gekrönter wehrt sich, Rückstoß; Grafik V13b/V13c (Flint komplett); Nachweis: GUT 2570/2573 (3 pending), validate 1363/0, smoke_test 47 mit G 0 und G 6 inkl. Übungsgang, combat_sim mit Zaubern, boss_sim, net_run_smoke und `side=1` Host und Client | 22.10.2026 | D-205–D-208 |
+| Welle 2: KE3 (Seelentor, 25 %, Tiefenbonus, Tor-Garantie), KE4 (Schmiede neu, Spielstand v5 mit Migration), KE7 (fünf Zauber, F/R bzw. RB/LB), WK8 (Baukasten „Flint erklärt“), SV1 (Schwung, Stampfen, Umrennen), SV4 (Seiten-Gegner, Ketten), alle Haken angeschlossen; Balance D-200; Grafik V13 (215 Dateien) übernommen; Nachweis: GUT 2403/2407 (1 rot `test_gamepad_gaps` nur in der Gesamtsuite, 3 pending), validate 1311/0, smoke_test 47 mit G 0 und G 6 (Tor-Garantie), combat_sim mit Zaubern, boss_sim, net_run_smoke Host und Client | 22.10.2026 | D-200, D-203, D-204 |
+| Playtest 22.10.2026: Podest-Wegfindung, Kontaktschaden der Bosse, Optionen-Fenster, 15 Raum-Meldungen (Wände, Plateaus, Biom-Texturen) | 22.10.2026 | D-189 Nachtrag, D-199, D-201 |
+| PAD1 Gamepad-Lücken | 18.10.2026 | D-192 |
+| CP1 Plattform-Teil, CP3 Relay in `development`, CP7 Pipeline vorbereitet, Store-Grafiken (SPRITES_V11) | 15.–17.10.2026 | D-148, D-156, D-157 |
+
+**Weiterlesen:** [KONZEPT.md](KONZEPT.md) · [PRODUKT.md](PRODUKT.md) · [DECISIONS.md](DECISIONS.md) · [AGENTS.md](../AGENTS.md) · [design/sprites/SPRITES_V13.md](design/sprites/SPRITES_V13.md)

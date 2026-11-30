@@ -42,7 +42,7 @@ position = Vector2(800, 32)
 position = Vector2(608, 416)
 
 [node name="PortalAnchor" parent="."]
-position = Vector2(928, 160)
+position = Vector2(992, 160)
 
 [node name="PlayerStart" type="Marker2D" parent="."]
 position = Vector2(608, 544)
@@ -136,6 +136,7 @@ position = Vector2(768, 120)
 script = ExtResource("4_deco")
 item = &"group_2"
 blocked_tiles = Array[Vector2i]([Vector2i(11, 1), Vector2i(12, 1)])
+solid_span = Vector2(-52, 54)
 biome = &"crypt"
 
 [node name="Ingredients" type="Node2D" parent="."]

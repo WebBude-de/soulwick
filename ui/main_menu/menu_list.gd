@@ -10,9 +10,11 @@ extends VBoxContainer
 signal activated(id: StringName)
 signal selection_changed(id: StringName)
 
-## Entry height, gap and paddings in mockup pixels (menu.json: item_padding [1, 8], gap 2).
-const ITEM_HEIGHT := 22.0
-const GAP := 3.0
+## Entry height, gap and paddings in mockup pixels (menu.json: item_padding [1, 8], gap 2; KF1: 17 px
+## high so seven entries, with "Fortschritt", fit above the currency panel and, on phones, under the
+## logo at the full menu zoom).
+const ITEM_HEIGHT := 17.0
+const GAP := 2.0
 const PADDING_X := 8.0
 const CURSOR := ">"
 const COLOR_ACTIVE := UiKit.COLOR_GOLD
@@ -32,6 +34,8 @@ var _hints: Array[Label] = []
 var _cursors: Array[Label] = []
 var _enabled: Array[bool] = []
 var _selected := -1
+## Entry height in layout pixels (UiKit.px(ITEM_HEIGHT); taller on touch screens, set_item_height).
+var _item_height := UiKit.px(ITEM_HEIGHT)
 
 
 func _init() -> void:
@@ -42,7 +46,7 @@ func _init() -> void:
 func add_entry(id: StringName, text: String, hint := "", enabled := true) -> Button:
 	var button := Button.new()
 	button.focus_mode = Control.FOCUS_NONE
-	button.custom_minimum_size = Vector2(0, UiKit.px(ITEM_HEIGHT))
+	button.custom_minimum_size = Vector2(0, _item_height)
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	var empty := StyleBoxEmpty.new()
 	for state in ["normal", "hover", "pressed", "disabled", "focus"]:
@@ -97,6 +101,17 @@ func set_entry(id: StringName, text: String, hint := "", enabled := true) -> voi
 	if not enabled and _selected == index:
 		_move(1)
 	_refresh()
+
+
+## Entry height in layout pixels (phones: tall enough to tap, MainMenu decides).
+func set_item_height(height: float) -> void:
+	_item_height = roundf(height)
+	for button in _buttons:
+		button.custom_minimum_size.y = _item_height
+
+
+func get_entry_count() -> int:
+	return _ids.size()
 
 
 func get_selected_id() -> StringName:

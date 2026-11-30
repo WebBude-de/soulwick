@@ -1,6 +1,6 @@
 class_name SecretRules
 extends RefCounted
-## Secret niches behind cracked walls (A10, KONZEPT_RAEUME §7.3, D-105, D-109): pure rules, no nodes.
+## Secret niches behind cracked walls (A10, D-105, D-109, D-117): pure rules, no nodes.
 ##
 ## - From FROM_ROOM, CHANCE of the normal combat rooms (normal and chasm kind; arenas keep their
 ##   walls for the wave gates) get a cracked wall. It is no room of its own: a small niche (three
@@ -23,12 +23,12 @@ extends RefCounted
 enum Content { CHEST, CRYSTAL, MERCHANT }
 
 const FROM_ROOM := 6
-## "1 von 8 Kampfräumen ab Raum 6" (KONZEPT_RAEUME §2). TESTWERT
+## "1/8 der Normal- und Abgrundräume ab Raum 6" (D-117). TESTWERT
 const CHANCE := 1.0 / 8.0
 ## Content weights in Content order: chest, soul crystals, wandering merchant (rare). TESTWERTE
 const CONTENT_WEIGHTS: Array[float] = [0.55, 0.35, 0.10]
-## Soul crystals lying in a niche (for the group). TESTWERT
-const CRYSTALS := 2
+## Soul crystals lying in a niche (for the group, D-221). TESTWERT
+const CRYSTALS := 1
 ## The niche: NICHE_WIDTH floor tiles in a row, two rows behind the cracked front (crown between).
 const NICHE_WIDTH := 3
 ## Tiles of the niche on each side of the crack column (NICHE_WIDTH = 2 * NICHE_HALF + 1).
@@ -149,6 +149,13 @@ static func find_sites(tiles: RoomTiles, forbidden: Dictionary, torch_columns: A
 		open[tile] = true
 	for tile in tiles.get_extra_floor_tiles():
 		open[tile] = true
+	# The height (M3) counts as wall mass for the floor rules, but a plateau, its cliff, stairs and
+	# ladders are no rock to blow a niche into (bug report 22.10.2026 #f5026f89: the crack sat in a
+	# cliff and opened the plateau's chest to the ground).
+	var height: Dictionary[Vector2i, bool] = {}
+	for list: Array[Vector2i] in [tiles.plateau_tiles, tiles.ladder_tiles, tiles.stair_tiles]:
+		for tile in list:
+			height[tile] = true
 	var door_columns: Array[int] = []
 	for exit in tiles.get_exit_doors():
 		if exit.x == RoomTiles.DoorSide.NORTH:
@@ -173,7 +180,7 @@ static func find_sites(tiles: RoomTiles, forbidden: Dictionary, torch_columns: A
 			continue
 		var solid := true
 		for tile in site.niche + site.opening + site.get_enclosure():
-			solid = solid and _is_solid(tile, floor_rect, mass, open)
+			solid = solid and _is_solid(tile, floor_rect, mass, open) and not height.has(tile)
 		if not solid:
 			continue
 		# Carved niche and later opening keep every wall at least two tiles tall.

@@ -1,6 +1,8 @@
 extends SceneTree
 ## Captures screenshots of key screens for visual review (needs a window, not --headless).
-## Usage: godot --path . -s tools/screenshots.gd -- <output_dir>
+## Usage: godot --path . -s tools/screenshots.gd -- <output_dir> [darkness]
+## "darkness": only the darkness review (enemies on a ring around the player in a normal crypt room,
+## a Finsternis room and the shadow realm), see _run_darkness.
 
 ## Test folder for slots, settings and the pre-slot save (SaveManager.set_storage_root).
 const STORAGE_ROOT := "user://screenshot_storage"
@@ -20,6 +22,8 @@ func _run() -> void:
 	# Slots, settings and the old save live in a test folder: the real save is never touched.
 	# Buttons are found by their German texts; English is the default language (D-111).
 	TranslationServer.set_locale("de")
+	# The pictures show Flint's village tour and building explanation (WK9), skipped after the shot.
+	load("res://world/village/village_tour.gd").set(&"force_in_scripts", true)
 	var save_manager := root.get_node("SaveManager")
 	_wipe(STORAGE_ROOT)
 	save_manager.set_storage_root(STORAGE_ROOT)
@@ -34,6 +38,14 @@ func _run() -> void:
 	change_scene_to_file("res://scenes/main.tscn")
 	# Real time: the menu fades in, frames may run uncapped.
 	await _seconds(2.0)
+	if args.size() > 1 and args[1] == "darkness":
+		await _run_darkness()
+		quit()
+		return
+	# The very first read of the viewport texture comes back black (tool only, the game shows
+	# the menu): read once, wait a few frames, then shoot.
+	root.get_viewport().get_texture().get_image()
+	await _frames(3)
 	_shot("01_main_menu")
 	var menu: Node = current_scene.get("menu")
 	menu.open_slots()
@@ -52,13 +64,15 @@ func _run() -> void:
 	await _seconds(1.2)
 	await _frames(30)
 	_shot("02_village")
+	var village_player: Node = current_scene.get_node("WorldController").get_player()
+	await _skip_flint(village_player)
 
-	# Zuhause: explanation on the first visit, then the wardrobe with a new colour.
+	# Zuhause: Flint explains on the first visit, then the wardrobe with a new colour.
 	var village: Node = current_scene.get_node("WorldController").get_world()
 	village.enter_building(&"home")
 	await _seconds(0.4)
 	_shot("02b_home_intro")
-	village.ui.get_intro_modal().finish()
+	await _skip_flint(village_player)
 	await _frames(5)
 	village.ui.put_on_color(1)
 	village.ui._request_refresh()
@@ -134,6 +148,64 @@ func _run() -> void:
 	quit()
 
 
+## Darkness review (enemy visibility in the dark): skeletons frozen on a ring around the player at
+## growing distances (and one elite), shot in a normal crypt room, a Finsternis room (extra dark) and
+## the shadow realm. Shots: dark_1_crypt, dark_2_finsternis, dark_3_shadow_realm.
+func _run_darkness() -> void:
+	# No first-encounter cards over the shots.
+	var save_manager := root.get_node("SaveManager")
+	var hints: Script = load("res://enemies/enemy_hints.gd")
+	for file in DirAccess.get_files_at("res://enemies/data"):
+		if file.ends_with(".tres"):
+			save_manager.unlock_content(hints.get_type_hint_id(load("res://enemies/data/" + file)))
+	for id in [&"hint_elite_swift", &"hint_elite_armored", &"hint_elite_volatile", &"hint_champion"]:
+		save_manager.unlock_content(id)
+	var menu: Node = current_scene.get("menu")
+	menu.play_slot(1)
+	await _seconds(1.2)
+	await _frames(30)
+	var controller := current_scene.get_node("WorldController")
+	controller.enter_dungeon()
+	await _seconds(3.5)
+	_close_modals(root)
+	var player: Node2D = controller.get_player()
+	player.call(&"set_protected", &"screenshots", true)
+	var dungeon: Node = controller.get_world()
+	var room: Node = dungeon.get_room(1)
+	# Untyped: a -s script compiles before the autoloads exist (class names that use them fail).
+	var skeleton: Resource = load("res://enemies/data/skeleton.tres")
+	var profiles: Script = load("res://components/visual/lighting_profile.gd")
+	var scene: PackedScene = load("res://enemies/enemy_base.tscn")
+	var container: Node = room.get(&"enemy_container")
+	# Right row 120..450 px, left row 170..400 px, one below; elites at 450 right and 290 left.
+	var offsets := [Vector2(120, 0), Vector2(230, 0), Vector2(340, 0), Vector2(450, 0),
+			Vector2(-170, 70), Vector2(-290, 70), Vector2(-400, 70), Vector2(40, 220)]
+	for i in offsets.size():
+		var enemy: Node2D = scene.instantiate()
+		enemy.set(&"data", skeleton)
+		if i == 3 or i == 5:
+			enemy.call(&"make_elite", 1)  # Enemy.Elite.SWIFT
+		container.add_child(enemy)
+		enemy.global_position = player.global_position + offsets[i]
+	await _frames(2)
+	for node in get_nodes_in_group(&"enemies"):
+		node.set_physics_process(false)
+	var vision: Node = current_scene.get_node("VisionOverlay")
+	await _seconds(1.0)
+	_shot("dark_1_crypt")
+	# Finsternis: the extra dark variant of a normal combat room (DungeonManager._apply_vision).
+	vision.set_vision(0.97, 190.0, true)
+	vision.set_lighting(profiles.for_situation(&"crypt", 0, 0, &"", true), true)
+	await _seconds(1.0)
+	_shot("dark_2_finsternis")
+	var shadow: Resource = load("res://dungeon/biomes/shadow_realm.tres")
+	vision.set_biome(shadow, true)
+	vision.set_vision(0.97, 300.0 * float(shadow.get(&"vision_factor")), true)
+	vision.set_lighting(profiles.for_situation(&"shadow_realm", 0), true)
+	await _seconds(1.0)
+	_shot("dark_3_shadow_realm")
+
+
 func _wipe(folder: String) -> void:
 	var absolute := ProjectSettings.globalize_path(folder)
 	for dir_path in [absolute.path_join("saves"), absolute]:
@@ -177,6 +249,17 @@ func _settle() -> void:
 	for i in 6:
 		_close_modals(root)
 		await _seconds(0.4)
+
+
+## Skips Flint like a player would (VillageTour.force_in_scripts makes him explain in the pictures),
+## with everything he still has queued, so the next step finds the dialog it waits for.
+func _skip_flint(player: Node) -> void:
+	for attempt in 10:
+		var guide: Object = load("res://companions/guide/flint_guide.gd").of(player)
+		if guide == null or (guide.get(&"current") == null and guide.get_queue_size() == 0):
+			return
+		guide.skip()
+		await _seconds(load("res://companions/guide/flint_guide_rules.gd").FLY_BACK_TIME + 0.1)
 
 
 func _seconds(duration: float) -> void:

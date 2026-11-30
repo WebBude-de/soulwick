@@ -1,6 +1,6 @@
 class_name TrialLayout
 extends RefCounted
-## Floor plan of the trial rooms (KONZEPT_RAEUME §6.1): entrance -> direct, always safe way to the
+## Floor plan of the trial rooms (D-112): entrance -> direct, always safe way to the
 ## exit -> a parcours that branches off, with the chest at its end, visible from the start.
 ## Inner walls (RoomTiles.wall_rects, painted with the biome's inner wall pieces) separate it:
 ##
@@ -44,6 +44,15 @@ static func get_wall_rects(shortcut_open := false) -> Array[Rect2i]:
 	if not shortcut_open:
 		rects.append(GATE)
 	return rects
+
+
+## Tiles of the shortcut gate (opened with RoomTiles.open_wall_tiles once the chest is open).
+static func get_gate_tiles() -> Array[Vector2i]:
+	var tiles: Array[Vector2i] = []
+	for y in range(GATE.position.y, GATE.end.y):
+		for x in range(GATE.position.x, GATE.end.x):
+			tiles.append(Vector2i(x, y))
+	return tiles
 
 
 ## Floor tiles of the parcours (lane A, turn, lane B).

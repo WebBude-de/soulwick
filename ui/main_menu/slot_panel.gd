@@ -1,9 +1,16 @@
 class_name SlotPanel
 extends MenuPanel
-## "Spielstände": one card per slot with name, character, record room, gold/crystals, play time and
-## last played. Enter plays a used slot or opens "Neuer Spielstand" for an empty one, Del asks before
-## deleting, Esc goes back. Mouse: hover selects a card, click = Enter, buttons below.
-## Texts are translation keys (D-111); the cards are rebuilt on a language change.
+## "Welten" (D-152: a save slot is a world, like the maps of Minecraft): one card per slot with the
+## world's name ("Welt 1" or its own), record room, gold/crystals, play time and last played. The
+## player's figure is the same in every world, so the cards show the world, not a character.
+## Enter plays a used slot or opens "Neue Welt" for an empty one, R renames (inline field, Enter
+## saves, Esc cancels), Del asks before deleting, Esc goes back. Mouse: click selects, a second
+## click plays, buttons below. Gamepad (P0-2 step 2): D-pad/stick select, A plays, Y renames,
+## X deletes (after the question), B goes back; footer and buttons show the gamepad's buttons. Texts are translation keys (D-111); the cards are rebuilt on a
+## language change.
+## Cloud (KF9, D-188): while the game is logged in, opening the list (or logging in while it is open)
+## syncs the worlds with the account without a dialog (CloudSave, at most once a minute); a line
+## under the cards says what happened, every card whether its world is in the cloud.
 
 signal play_requested(slot: int)
 signal create_requested(slot: int)
@@ -15,13 +22,27 @@ const CARD_HEIGHT := 42.0
 const PREVIEW_SCALE := 2
 const FOOTER_NORMAL: StringName = &"SLOTS_FOOTER"
 const FOOTER_CONFIRM: StringName = &"SLOTS_FOOTER_CONFIRM"
+const FOOTER_RENAME: StringName = &"SLOTS_FOOTER_RENAME"
+const FOOTER_NORMAL_PAD: StringName = &"SLOTS_FOOTER_PAD"
+const FOOTER_CONFIRM_PAD: StringName = &"SLOTS_FOOTER_CONFIRM_PAD"
+const FOOTER_RENAME_PAD: StringName = &"SLOTS_FOOTER_RENAME_PAD"
+const PadKeyboard := preload("res://ui/widgets/pad_keyboard.gd")
+const PadNav := preload("res://ui/widgets/pad_nav.gd")
+## Optional world icon (16×16, SPRITES_V10 §7); without it the card shows the slot number.
+const WORLD_ICON_PATH := "res://art/ui/icon_world.png"
 
 var _summaries: Array[Dictionary] = []
 var _cards: Array[Button] = []
 var _selected := 0
 var _confirm_delete := false
+var _renaming := false
+var _rename_edit: LineEdit = null
 var _cards_box: VBoxContainer = null
 var _actions: HBoxContainer = null
+## "Cloud: …" under the cards (hidden while there is nothing to say).
+var _cloud_label: Label = null
+## A sync finished while renaming or asking: the cards are re-read afterwards.
+var _cloud_refresh_pending := false
 
 
 func _ready() -> void:
@@ -29,6 +50,11 @@ func _ready() -> void:
 	add_header(&"MENU_SLOTS", &"SLOTS_TITLE")
 	_cards_box = UiKit.vbox(int(UiKit.px(4)))
 	content.add_child(_cards_box)
+	_cloud_label = UiKit.text_label("", UiKit.SIZE_EYEBROW, UiKit.COLOR_DISABLED)
+	_cloud_label.name = "CloudLine"
+	_cloud_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_cloud_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	content.add_child(_cloud_label)
 	_actions = UiKit.hbox(int(UiKit.px(6)))
 	_actions.alignment = BoxContainer.ALIGNMENT_CENTER
 	content.add_child(_actions)
@@ -36,6 +62,65 @@ func _ready() -> void:
 	refresh()
 	if active > 0:
 		select_slot(active)
+	_watch_session()
+	_update_cloud_line()
+	if CloudSave.is_due():
+		start_cloud_sync()
+
+
+## Syncs the worlds with the account of the logged-in session in the background (nothing without a
+## login or while another sync runs); the cards are re-read when it is done. Returns the started
+## sync (null if none), whose finished signal carries the report.
+func start_cloud_sync() -> CloudSave:
+	var cloud := CloudSave.for_session(_session())
+	if cloud == null or CloudSave.is_running():
+		return null
+	_set_cloud_text(tr(&"CLOUD_SYNC_RUNNING"))
+	# A signal, not await: the panel may be closed before the server answers.
+	cloud.finished.connect(_on_cloud_finished)
+	cloud.sync_all()
+	return cloud
+
+
+func _on_cloud_finished(_report: Dictionary) -> void:
+	if not is_inside_tree():
+		return
+	if _renaming or _confirm_delete:
+		_cloud_refresh_pending = true
+	else:
+		refresh()
+	_update_cloud_line()
+
+
+## The running game's session, without creating one (OnlineSession.of would).
+func _session() -> OnlineSession:
+	return get_tree().get_first_node_in_group(OnlineSession.GROUP) as OnlineSession if is_inside_tree() else null
+
+
+## A login while the list is open starts the first sync (no dialog, D-188).
+func _watch_session() -> void:
+	var session := _session()
+	if session != null and not session.state_changed.is_connected(_on_session_state):
+		session.state_changed.connect(_on_session_state)
+
+
+func _on_session_state(state: OnlineSession.State) -> void:
+	if state == OnlineSession.State.ONLINE and CloudSave.is_due():
+		start_cloud_sync()
+
+
+func _update_cloud_line() -> void:
+	if CloudSave.is_running():
+		_set_cloud_text(tr(&"CLOUD_SYNC_RUNNING"))
+	else:
+		_set_cloud_text(CloudSave.report_text(CloudSave.last_report))
+
+
+func _set_cloud_text(text: String) -> void:
+	if _cloud_label == null:
+		return
+	_cloud_label.text = text
+	_cloud_label.visible = not text.is_empty()
 
 
 ## Re-reads all slots from disk and rebuilds the cards.
@@ -53,6 +138,7 @@ func refresh() -> void:
 		_cards.append(card)
 	_selected = clampi(_selected, 0, _summaries.size() - 1)
 	_confirm_delete = false
+	_renaming = false
 	_update_state()
 
 
@@ -74,7 +160,21 @@ func is_confirming_delete() -> bool:
 	return _confirm_delete
 
 
+func is_renaming() -> bool:
+	return _renaming
+
+
 func handle_input(event: InputEvent) -> bool:
+	if _renaming:
+		# The field has the keys (_input); arrows do nothing meanwhile. Without the field's focus
+		# (gamepad, before the field appeared) B still cancels.
+		if MenuInput.is_back(event):
+			cancel_rename()
+			return true
+		if PadKeyboard.is_open_event(event):
+			open_keyboard()
+			return true
+		return MenuInput.is_up(event) or MenuInput.is_down(event)
 	if _confirm_delete:
 		if MenuInput.is_accept(event):
 			confirm_delete()
@@ -92,8 +192,13 @@ func handle_input(event: InputEvent) -> bool:
 	if MenuInput.is_accept(event):
 		activate_selected()
 		return true
-	if MenuInput.is_delete(event):
+	if MenuInput.is_delete(event) or MenuInput.is_pad_button(event, JOY_BUTTON_X):
 		request_delete()
+		return true
+	var key := event as InputEventKey
+	if (key != null and key.pressed and not key.echo and (key.keycode == KEY_R or key.keycode == KEY_F2)) \
+			or MenuInput.is_pad_button(event, JOY_BUTTON_Y):
+		request_rename()
 		return true
 	if MenuInput.is_back(event):
 		close()
@@ -109,6 +214,58 @@ func activate_selected() -> void:
 		play_requested.emit(slot)
 	else:
 		create_requested.emit(slot)
+
+
+## Shows the name field for the selected world (only used slots).
+func request_rename() -> void:
+	if not _summaries[_selected].get("exists", false) or _summaries[_selected].get("broken", false):
+		UiSound.error(self)
+		return
+	Sfx.play_ui(self, &"ui_open")
+	_renaming = true
+	_update_state()
+
+
+## Saves the typed name (empty = "Welt <n>") and leaves the field.
+func confirm_rename(text: String) -> void:
+	if not _renaming:
+		return
+	_renaming = false
+	if SaveManager.rename_slot(get_selected_slot(), text) == OK:
+		UiSound.play(self, UiSound.CONFIRM)
+	else:
+		UiSound.error(self)
+	refresh()
+
+
+func cancel_rename() -> void:
+	if not _renaming:
+		return
+	UiSound.back(self)
+	_renaming = false
+	_update_state()
+
+
+## The rename field gets Enter and Esc before the menu (typing W/A/S/D stays in the field).
+func _input(event: InputEvent) -> void:
+	if not _renaming or _rename_edit == null or not is_instance_valid(_rename_edit) or not _rename_edit.has_focus():
+		return
+	if PadKeyboard.is_open_event(event):
+		get_viewport().set_input_as_handled()
+		open_keyboard()
+	elif MenuInput.is_confirm(event):
+		get_viewport().set_input_as_handled()
+		confirm_rename(_rename_edit.text)
+	elif MenuInput.is_back(event):
+		get_viewport().set_input_as_handled()
+		cancel_rename()
+
+
+## The on-screen keyboard for the new name (gamepad Y while renaming, D-192).
+func open_keyboard() -> Modal:
+	if not _renaming or _rename_edit == null or not is_instance_valid(_rename_edit):
+		return null
+	return PadKeyboard.open_for(_rename_edit)
 
 
 func request_delete() -> void:
@@ -140,7 +297,7 @@ func cancel_delete() -> void:
 
 
 func _select(index: int, by_key := false) -> void:
-	if _confirm_delete or index == _selected:
+	if _confirm_delete or _renaming or index == _selected:
 		return
 	_selected = index
 	if by_key:
@@ -149,6 +306,9 @@ func _select(index: int, by_key := false) -> void:
 
 
 func _update_state() -> void:
+	if _cloud_refresh_pending and not _renaming and not _confirm_delete:
+		_cloud_refresh_pending = false
+		refresh.call_deferred()
 	for i in _cards.size():
 		var kind := &"gold" if i == _selected else &"dark"
 		if _confirm_delete and i == _selected:
@@ -174,21 +334,50 @@ func _rebuild_actions() -> void:
 		_actions.remove_child(child)
 		child.queue_free()
 	var used: bool = not _summaries.is_empty() and _summaries[_selected].get("exists", false)
+	_rename_edit = null
+	if _renaming:
+		_rename_edit = LineEdit.new()
+		_rename_edit.name = "RenameEdit"
+		_rename_edit.max_length = SaveSlots.NAME_MAX_LENGTH
+		_rename_edit.text = str(_summaries[_selected].get("world_name", ""))
+		_rename_edit.placeholder_text = SaveSlots.default_name(get_selected_slot())
+		_rename_edit.custom_minimum_size.x = UiKit.px(110)
+		_rename_edit.add_theme_font_size_override("font_size", UiKit.font_px(UiKit.SIZE_CARD_NAME))
+		_rename_edit.add_theme_color_override("font_color", UiKit.COLOR_TEXT)
+		_rename_edit.add_theme_color_override("font_placeholder_color", UiKit.COLOR_DISABLED)
+		_rename_edit.add_theme_color_override("caret_color", UiKit.COLOR_GOLD)
+		_rename_edit.add_theme_stylebox_override("normal", UiKit.padded_style(&"gold", 2, 4))
+		_rename_edit.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		_actions.add_child(_rename_edit)
+		var field := _rename_edit
+		_actions.add_child(MenuPanel.action_button(&"SLOTS_RENAME_SAVE", "Enter", func() -> void: confirm_rename(field.text), true))
+		_actions.add_child(MenuPanel.action_button(&"COMMON_CANCEL", "Esc", cancel_rename))
+		set_footer(FOOTER_RENAME, FOOTER_RENAME_PAD)
+		field.grab_focus()
+		field.caret_column = field.text.length()
+		return
 	if _confirm_delete:
 		var delete := MenuPanel.action_button(&"SLOTS_DELETE", "Enter", confirm_delete, true)
 		delete.add_theme_color_override("font_color", UiKit.COLOR_DANGER_SOFT)
 		delete.add_theme_color_override("font_hover_color", UiKit.COLOR_DANGER_SOFT.lightened(0.2))
 		_actions.add_child(delete)
 		_actions.add_child(MenuPanel.action_button(&"COMMON_CANCEL", "Esc", cancel_delete))
-		set_footer(FOOTER_CONFIRM)
+		set_footer(FOOTER_CONFIRM, FOOTER_CONFIRM_PAD)
 		return
 	_actions.add_child(MenuPanel.action_button(&"SLOTS_PLAY" if used else &"SLOTS_CREATE", "Enter", activate_selected, true))
-	var delete_button := MenuPanel.action_button(&"SLOTS_DELETE", &"KEY_DELETE", request_delete)
+	var rename_button := MenuPanel.action_button(&"SLOTS_RENAME", "R", request_rename, false, "{y}")
+	rename_button.name = "RenameButton"
+	rename_button.disabled = not used
+	rename_button.modulate.a = 1.0 if used else 0.45
+	_actions.add_child(rename_button)
+	var delete_button := MenuPanel.action_button(&"SLOTS_DELETE", &"KEY_DELETE", request_delete, false, "{x}")
 	delete_button.disabled = not used
 	delete_button.modulate.a = 1.0 if used else 0.45
 	_actions.add_child(delete_button)
 	_actions.add_child(MenuPanel.action_button(&"COMMON_BACK", "Esc", close))
-	set_footer(tr(FOOTER_NORMAL) % tr(&"SLOTS_ACTION_PLAY" if used else &"SLOTS_ACTION_CREATE"))
+	var action := tr(&"SLOTS_ACTION_PLAY" if used else &"SLOTS_ACTION_CREATE")
+	set_footer(tr(FOOTER_NORMAL) % action, PadNav.text(FOOTER_NORMAL_PAD, [action],
+			"{dpad} select · {a} %s · {y} rename · {x} delete · {b} back"))
 
 
 func _build_card(index: int) -> Button:
@@ -225,12 +414,7 @@ func _build_card(index: int) -> Button:
 
 	var exists: bool = summary.get("exists", false)
 	if exists:
-		var preview := CharacterPreview.create(PREVIEW_SCALE)
-		preview.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		row.add_child(preview)
-		var data := CharacterCatalog.get_character(summary.get("character", CharacterCatalog.DEFAULT_ID))
-		var color: Color = summary.get("color", Color(0, 0, 0, 0))
-		preview.set_character(data, color if color.a > 0.0 else data.default_color)
+		row.add_child(_world_badge(slot))
 	else:
 		var plus := UiKit.text_label("+", UiKit.SIZE_TITLE_LARGE, UiKit.COLOR_DISABLED, true)
 		plus.custom_minimum_size = Vector2.ONE * CharacterPreview.FRAME_SIZE * PREVIEW_SCALE
@@ -261,13 +445,17 @@ func _build_card(index: int) -> Button:
 		info.add_child(UiKit.text_label(&"SLOTS_BROKEN", UiKit.SIZE_BODY, UiKit.COLOR_DANGER_SOFT))
 		info.add_child(UiKit.text_label(&"SLOTS_BROKEN_NOTE", UiKit.SIZE_EYEBROW, UiKit.COLOR_DISABLED))
 	else:
-		var data := CharacterCatalog.get_character(summary.get("character", CharacterCatalog.DEFAULT_ID))
 		var record: int = summary.get("deepest_room", 0)
-		var line := "%s · %s · %s" % [
-			data.display_name if data != null else "",
-			(tr(&"MENU_RECORD") % record) if record > 0 else tr(&"SLOTS_NO_RUN"),
-			SaveSlots.format_play_time(summary.get("play_time", 0.0))]
-		info.add_child(UiKit.text_label(line, UiKit.SIZE_BODY, UiKit.COLOR_TEXT_SOFT))
+		var line := (tr(&"MENU_RECORD") % record) if record > 0 else tr(&"SLOTS_NO_RUN")
+		# Progress at a glance (D-188): forge levels of this world, once one is bought.
+		var forge: int = summary.get("forge_level", 0)
+		if forge > 0:
+			line += " · " + tr(&"SLOTS_FORGE_PROGRESS") % [forge, summary.get("forge_max", SaveSlots.forge_max_level())]
+		line += " · " + SaveSlots.format_play_time(summary.get("play_time", 0.0))
+		var line_label := UiKit.text_label(line, UiKit.SIZE_BODY, UiKit.COLOR_TEXT_SOFT)
+		# Never wider than the card (phones): cut with an ellipsis instead.
+		line_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		info.add_child(line_label)
 		var bottom := UiKit.hbox(int(UiKit.px(6)))
 		bottom.add_child(UiKit.icon_value(UiKit.GOLD_ICON, str(summary.get("gold", 0)), UiKit.COLOR_GOLD, UiKit.SIZE_BODY, 8.0))
 		bottom.add_child(UiKit.icon_value(UiKit.CRYSTAL_ICON, str(summary.get("crystals", 0)), UiKit.COLOR_CRYSTAL, UiKit.SIZE_BODY, 8.0))
@@ -275,6 +463,9 @@ func _build_card(index: int) -> Button:
 		spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		bottom.add_child(spacer)
+		var cloud_tag := _cloud_tag(summary)
+		if cloud_tag != null:
+			bottom.add_child(cloud_tag)
 		var when := UiKit.text_label(SaveSlots.format_last_played(summary.get("last_played", 0)), UiKit.SIZE_EYEBROW, UiKit.COLOR_DISABLED)
 		when.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		bottom.add_child(when)
@@ -290,6 +481,38 @@ func _build_card(index: int) -> Button:
 		card.add_child(warning)
 	_set_children_ignore_mouse(card)
 	return card
+
+
+## "in der Cloud" (synced, unchanged since) or "Cloud: noch offen" (changed since the last
+## sync); null for worlds that were never synced.
+func _cloud_tag(summary: Dictionary) -> Label:
+	if int(summary.get("cloud_revision", 0)) <= 0:
+		return null
+	var dirty: bool = summary.get("cloud_dirty", false)
+	var tag := UiKit.text_label(&"SLOTS_CLOUD_PENDING" if dirty else &"SLOTS_CLOUD_SYNCED", UiKit.SIZE_EYEBROW,
+			UiKit.COLOR_DISABLED if dirty else UiKit.COLOR_CRYSTAL)
+	tag.name = "CloudTag"
+	tag.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	return tag
+
+
+## The world's mark on its card: the world icon (once it exists) or the slot number, framed.
+func _world_badge(slot: int) -> Control:
+	var frame := UiKit.panel(&"dark")
+	frame.name = "WorldBadge"
+	frame.custom_minimum_size = Vector2.ONE * CharacterPreview.FRAME_SIZE * PREVIEW_SCALE
+	frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	if ResourceLoader.exists(WORLD_ICON_PATH):
+		var icon := UiKit.pixel_icon(load(WORLD_ICON_PATH) as Texture2D, 16.0)
+		icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		frame.add_child(icon)
+	else:
+		var number := UiKit.text_label(str(slot), UiKit.SIZE_TITLE_LARGE, UiKit.COLOR_GOLD, true)
+		number.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		number.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		frame.add_child(number)
+	return frame
 
 
 static func _set_children_ignore_mouse(node: Node) -> void:

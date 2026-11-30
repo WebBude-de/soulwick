@@ -1,13 +1,17 @@
 class_name GameOptions
 extends RefCounted
 ## Player options that are not the Music/SFX volumes (UX1, UX3): language (D-111), master volume,
-## window mode, VSync, brightness (R8, R6 hook), light effects (L1), screen shake, hit stop, damage numbers, reduced flashes. Global like the
+## window mode, VSync, brightness (R8, R6 hook), light effects (L1), screen shake, hit stop, damage numbers, reduced flashes,
+## "Seitenwege auslassen" (M5, read by SideWays.is_skipped). Global like the
 ## volumes (settings.cfg [options] via SaveManager.get_option/set_option, not per save slot).
+## Controls (P0-2): gamepad bindings and device watcher (apply_controls), gamepad aim assist.
+## Touch controls (Projektmitglied 17.10.2026): swap sides, fixed or floating sticks, size,
+## opacity, touch aim assist; the TouchOverlay reads them every frame, so a change shows at once.
 ## apply_all() runs at start (scenes/main.gd, scenes/world_controller.gd); the options view calls
 ## the setters, which store and apply at once. F11 toggles the window mode everywhere.
 ##
 ## Game-feel switches are read where the effect happens (one line each, see
-## docs/KONZEPT_SPRACHEN_EINSTELLUNGEN.md "Haken"): CameraShake (enabled is set here already,
+## docs/SPRACHEN.md "Haken"): CameraShake (enabled is set here already,
 ## strength via get_screen_shake_strength()), HitStop.trigger (is_hit_stop_enabled()),
 ## DamageNumber (are_damage_numbers_enabled()), SpriteFx.flash / PostProcess.hit_pulse
 ## (get_flash_strength()).
@@ -37,6 +41,30 @@ const LIGHT_EFFECTS: StringName = &"light_effects"
 const LIGHT_LOW: StringName = &"low"
 const LIGHT_HIGH: StringName = &"high"
 const LIGHT_LEVELS: Array[StringName] = [LIGHT_LOW, LIGHT_HIGH]
+## Light aim assist on the gamepad's right stick, ranged weapons only (P0-2, same rule as touch,
+## D-155; TouchAimAssist). Read by GamepadInput every frame.
+const GAMEPAD_AIM_ASSIST: StringName = &"gamepad_aim_assist"
+## Side segments between rooms off (M5, D-144 "abschaltbar"): the key SideWays reads
+## (SideRules.OPTION_SKIP; written out, so this script loads nothing of the dungeon).
+const SKIP_SIDE_PATHS: StringName = &"skip_side_paths"
+## Touch controls (TouchOverlay, TouchInput). Swap sides: move stick right, aim stick left.
+const TOUCH_SWAP_SIDES: StringName = &"touch_swap_sides"
+## "fixed": the sticks stay at their place (default); "floating": they start under the thumb and
+## follow it (the behaviour before 17.10.2026).
+const TOUCH_STICKS: StringName = &"touch_sticks"
+const TOUCH_FIXED: StringName = &"fixed"
+const TOUCH_FLOATING: StringName = &"floating"
+const TOUCH_STICK_MODES: Array[StringName] = [TOUCH_FIXED, TOUCH_FLOATING]
+## Size step 0 (small), 1 (medium), 2 (large, default since D-219): the TouchOverlay turns it into
+## millimetres on the real screen (TouchMetrics), the PortraitPad likewise.
+const TOUCH_SIZE: StringName = &"touch_size"
+const TOUCH_SIZE_STEPS := 3
+const TOUCH_SIZE_DEFAULT := 2
+## Opacity of the whole overlay (TESTWERT steps).
+const TOUCH_OPACITY: StringName = &"touch_opacity"
+const TOUCH_OPACITIES: Array[float] = [0.5, 0.75, 1.0]
+## Touch aim assist (D-155, ranged weapons only; TouchAimAssist). Read by TouchInput every frame.
+const TOUCH_AIM_ASSIST: StringName = &"touch_aim_assist"
 
 const LANGUAGE_AUTO: StringName = &"auto"
 const LANGUAGES: Array[StringName] = [LANGUAGE_AUTO, &"en", &"de"]
@@ -63,6 +91,13 @@ const DEFAULTS := {
 	REDUCE_FLASHES: false,
 	BRIGHTNESS: 0.0,
 	LIGHT_EFFECTS: "high",
+	GAMEPAD_AIM_ASSIST: true,
+	TOUCH_SWAP_SIDES: false,
+	TOUCH_STICKS: "fixed",
+	TOUCH_SIZE: TOUCH_SIZE_DEFAULT,
+	TOUCH_OPACITY: 1.0,
+	TOUCH_AIM_ASSIST: true,
+	SKIP_SIDE_PATHS: false,
 }
 
 
@@ -73,6 +108,7 @@ static func apply_all() -> void:
 	apply_master_volume()
 	apply_brightness()
 	apply_light_effects()
+	apply_controls()
 	CameraShake.enabled = is_screen_shake_enabled()
 
 
@@ -250,6 +286,81 @@ static func apply_light_effects() -> void:
 	LightingQuality.set_high(get_light_effects() == LIGHT_HIGH)
 
 
+# --- Controls (P0-2) ---
+
+## Gamepad bindings into the InputMap and the watcher that switches key symbols and the mouse
+## cursor with the device in use (GamepadInput, InputDeviceWatcher). Runs with apply_all at start.
+## Loaded at call time, not referenced by class: GamepadInput reaches Enemy (aim assist), Enemy
+## preloads gold_pickup.tscn, and that scene's LightSource reads GameOptions - a load cycle at start.
+static func apply_controls() -> void:
+	load("res://player/input/gamepad_input.gd").ensure_actions()
+	load("res://player/input/input_device_watcher.gd").ensure(Engine.get_main_loop() as SceneTree)
+
+
+static func is_gamepad_aim_assist_enabled() -> bool:
+	return SaveManager.get_option(GAMEPAD_AIM_ASSIST, true)
+
+
+static func set_gamepad_aim_assist(on: bool) -> void:
+	SaveManager.set_option(GAMEPAD_AIM_ASSIST, on)
+
+
+# --- Touch controls (17.10.2026) ---
+
+static func is_touch_swap_sides() -> bool:
+	return SaveManager.get_option(TOUCH_SWAP_SIDES, false)
+
+
+static func set_touch_swap_sides(on: bool) -> void:
+	SaveManager.set_option(TOUCH_SWAP_SIDES, on)
+
+
+## "fixed" (default) or "floating".
+static func get_touch_stick_mode() -> StringName:
+	var value := StringName(str(SaveManager.get_option(TOUCH_STICKS, "fixed")))
+	return value if TOUCH_STICK_MODES.has(value) else TOUCH_FIXED
+
+
+static func set_touch_stick_mode(mode: StringName) -> void:
+	if not TOUCH_STICK_MODES.has(mode):
+		mode = TOUCH_FIXED
+	SaveManager.set_option(TOUCH_STICKS, String(mode))
+
+
+static func are_touch_sticks_floating() -> bool:
+	return get_touch_stick_mode() == TOUCH_FLOATING
+
+
+## 0 (small), 1 (medium), 2 (large, default; D-219).
+static func get_touch_size() -> int:
+	var value: Variant = SaveManager.get_option(TOUCH_SIZE, TOUCH_SIZE_DEFAULT)
+	return clampi(int(value), 0, TOUCH_SIZE_STEPS - 1)
+
+
+static func set_touch_size(step: int) -> void:
+	SaveManager.set_option(TOUCH_SIZE, clampi(step, 0, TOUCH_SIZE_STEPS - 1))
+
+
+## 0.5 .. 1.0 (default 1.0, the designed look).
+static func get_touch_opacity() -> float:
+	var value: Variant = SaveManager.get_option(TOUCH_OPACITY, 1.0)
+	if typeof(value) != TYPE_FLOAT and typeof(value) != TYPE_INT:
+		return 1.0
+	return clampf(float(value), TOUCH_OPACITIES[0], 1.0)
+
+
+static func set_touch_opacity(opacity: float) -> void:
+	SaveManager.set_option(TOUCH_OPACITY, clampf(opacity, TOUCH_OPACITIES[0], 1.0))
+
+
+static func is_touch_aim_assist_enabled() -> bool:
+	return SaveManager.get_option(TOUCH_AIM_ASSIST, true)
+
+
+static func set_touch_aim_assist(on: bool) -> void:
+	SaveManager.set_option(TOUCH_AIM_ASSIST, on)
+
+
 # --- Game feel ---
 
 ## 0 (off), 0.5 (light) or 1 (normal). Hook for CameraShake.shake: multiply the trauma with it.
@@ -309,6 +420,18 @@ static func set_reduce_flashes(on: bool) -> void:
 ## the flash parameter), PostProcess.hit_pulse (strength) and LightSource.flash (intensity).
 static func get_flash_strength() -> float:
 	return REDUCED_FLASH_STRENGTH if is_reduce_flashes_enabled() else 1.0
+
+
+# --- Side segments (M5) ---
+
+## true: every way between two rooms is a plain corridor (no side segment, no ladder door). In a
+## group game the host's option decides.
+static func is_skip_side_paths_enabled() -> bool:
+	return bool(SaveManager.get_option(SKIP_SIDE_PATHS, false))
+
+
+static func set_skip_side_paths(on: bool) -> void:
+	SaveManager.set_option(SKIP_SIDE_PATHS, on)
 
 
 # --- Shortcuts ---

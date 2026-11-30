@@ -3,7 +3,7 @@ class_name RoomTiles
 extends TileMapLayer
 ## Paints a rectangular dungeon room from a few parameters, in the editor and at runtime.
 ## Tile (0, 0) is the top-left floor tile. The north wall occupies rows -2 (top) and -1 (front),
-## the south wall row room_size.y. Doors (A10, KONZEPT_RAEUME §7.1) sit in any wall: entrance_side /
+## the south wall row room_size.y. Doors (A10, D-117) sit in any wall: entrance_side /
 ## exit_side name the wall, entrance_x / exit_x the place along it (x on the north and south wall,
 ## y on the west and east wall). A door corridor runs from the door tile out to the edge of the
 ## painted ring: north rows -1..-3, south rows h..h+1, west columns -1..-2, east columns w..w+1; the
@@ -34,7 +34,8 @@ extends TileMapLayer
 ## (AbyssAutotile), carries no navigation and is solid on the pit physics layer only: enemies are
 ## blocked, the player falls (PlayerFall), projectiles fly over it. A bridge cell shows the bridge
 ## art on this layer and the abyss below it on a child layer ("AbyssUnder"). The north edge of every
-## abyss (floor or wall right above the pit) gets the biome's rock face (abyss_cliff_<biome>, R1).
+## abyss (floor or wall right above the pit) gets a rock face: in terrain rooms the face sinks into the
+## void below the abyss's own rim (AbyssFace, playtest 15.10.2026), else abyss_cliff_<biome> (R1).
 ## Room plans (R1, D-120, tools/generate_room_templates.py) add: shallow water (water_rects, floor
 ## with a slowing overlay, ShallowWater), moss tiles around drips, the places of the cracked secret
 ## wall (secret_cracks, plan cell 'q') and the wall fronts holding a fixture (front_fixtures: torch,
@@ -48,9 +49,26 @@ extends TileMapLayer
 ## set, seamless floor), WALL = masonry (the biome's set with brick fronts on its tile floor). Floor
 ## zones (zone_cells: slab, cobble, dirt, rubble with frayed edges) and scatter overlays
 ## (overlay_cells) lie on two draw-only child layers between floor and rock; the generator fixes both
-## per template (no dungeon RNG). plateau_tiles, ladder_tiles and stair_tiles only carry the plan's
-## height markers for M3; until then they are rock. Without the terrain art (editor, old tilesets)
-## the walls fall back to the WallAutotile pieces above.
+## per template (no dungeon RNG). Puddle overlays are drawn as water like the pools (WaterArt). Solid
+## cells collide with their outer corners rounded like the rock (RockTerrain.solid_corners). A lip
+## (rock with floor north of it, RockTerrain.is_lip) collides only from RockTerrain.LIP_WALK down and
+## is drawn a second time as a y-sorted sprite in the room ("RockLips"), sorted at the foot of its
+## block: a character that walks a bit behind it is hidden by it, one in front of the block is not
+## (playtest 15.10.2026, note 17). One rule for every raised mass (bug reports 22.10.2026): the foot
+## blocks, the band at the top is open from the north and the sides (RockTerrain.LIP_CAPS off), the
+## upper part hides a figure behind it with his weapon - fronts with floor beside them are y-sorted
+## at their foot too (sorted_front_lips), plateaus do the same at their north band (HeightField).
+## Without the terrain art (editor, old tilesets) the walls fall back to the WallAutotile pieces above.
+## Height (M3, HeightLayout): plateau_tiles ('^'), ladder_tiles ('L') and stair_tiles ('&') are part
+## of the wall mass for every floor rule (the floor mask, walkable and reachable tiles, the plan
+## checks: a plateau is rock for the ground level, nothing is placed on it by the room logic). They
+## are not drawn as rock (half height, D-205): for the rock pieces and fillets around them they count
+## as floor, and the child HeightField draws surface, front, steps and ladders. On this layer every
+## height tile is a floor cell: surface tiles and stairs with navigation (cut off at the edges to the
+## ground, so the navigation of both levels only meets at stairs), cliffs and ladders with navigation
+## only on the ground in front of their half-high front (foot_polygon); the walls of the height and
+## the switch areas are the HeightField's too. get_height_layout() and get_height_reachable_tiles()
+## answer for both levels.
 
 const SOURCE_ID := 0
 ## World size of one tile: 32 px art drawn at SpriteStrip.PIXEL_SCALE.
@@ -88,7 +106,9 @@ const MAX_DASH_GAP := 1
 ## Atlas sources of the abyss (tools/build_tilesets.gd): delivered pieces, bridges, combined pieces.
 const SOURCE_ABYSS := 2
 const SOURCE_BRIDGE := 3
-const SOURCE_ABYSS_PIECES := AbyssAutotile.SOURCE_ID
+## The combined pieces with round rim corners (AbyssRims, playtest 15.10.2026); AbyssAutotile's own
+## source stays the fallback.
+const SOURCE_ABYSS_PIECES := AbyssRims.SOURCE_ID
 ## Bridge art (bridge_tiles.png): plank runs and the west / north end; east and south are flipped.
 const BRIDGE_H := Vector2i(0, 0)
 const BRIDGE_V := Vector2i(1, 0)
@@ -116,6 +136,13 @@ enum RockStyle { WALL, BLOB }
 const ZONES_NAME := "Zones"
 const OVERLAYS_NAME := "Overlays"
 const ROCK_NAME := "Rock"
+## Small overlay puddles drawn as water (WaterArt), a child node in the layer's space.
+const PUDDLES_NAME := "Puddles"
+## The lip sprites, a y-sorted child of the room (the layer's parent).
+const LIPS_NAME := "RockLips"
+## Characters sort by their body centre, this far above their feet (Player.FEET_OFFSET): a lip sorts
+## that far above the foot line of its block.
+const LIP_SORT_FEET := 16.0
 ## Outward direction of each side (from the floor through the door).
 const SIDE_DIRECTIONS: Array[Vector2i] = [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]
 ## No second exit (branch_exit.x).
@@ -239,6 +266,11 @@ signal walls_opened(tiles: Array[Vector2i])
 @export var stair_tiles: Array[Vector2i] = []
 
 var _paint_queued := false
+## Staged build (feedback 16.10.2026, the hitch on entering a room): while held, paint() only notes
+## that it is due; the DungeonManager paints the hidden room a frame after it entered the tree
+## (hold_paint / release_paint), so the frame that builds the room stays short.
+var _paint_held := false
+var _paint_due := false
 var _backdrop: TileMapLayer = null
 ## Rows of rock above the room (BACKDROP_MARGIN.y by default). Rooms are y-sorted, so a room's rock
 ## covers the rock of the room north of it; the room before a campfire trims it to 0, so the
@@ -277,6 +309,34 @@ var _look := RockTerrain.Look.MASONRY
 var _zone_layer: TileMapLayer = null
 var _overlay_layer: TileMapLayer = null
 var _rock_layer: TileMapLayer = null
+var _puddles: Node2D = null
+## Tiles of the puddles last painted (use_tileset paints them again in the new biome's water).
+var _puddle_tiles: Array[Vector2i] = []
+var _lips: Node2D = null
+## Floor cells whose rock south of it is no lip (door corridors and the cells around door tiles,
+## abysses), built at each paint.
+var _not_lips: Dictionary[Vector2i, bool] = {}
+## The same for the lip collision only: door corridors and abysses. The rock right beside a door gap
+## is a lip to walk on like the rest of its wall (bug report 17.10.2026 #5d991188: a full-height tile
+## next to the entrance was "a strange invisible hitbox" along the wall); the door's art draws over it.
+var _not_lip_walls: Dictionary[Vector2i, bool] = {}
+## Door corridor cells (a lip's band runs on into them, no cap there).
+var _corridor_set: Dictionary[Vector2i, bool] = {}
+var _height_layout: HeightLayout = null
+var _height_field: HeightField = null
+## Surface tiles whose navigation polygon is inset at the edges to the ground (side bits N=1 E=2 S=4 W=8).
+var _nav_insets: Dictionary[Vector2i, int] = {}
+## Cliff and ladder tiles: navigation only on the ground in front of the front (foot_polygon, D-205).
+var _nav_feet: Dictionary[Vector2i, bool] = {}
+## Fronts left out of the y-sort (keep_front_plain): a cracked secret wall's picture lies on them.
+var _plain_fronts: Dictionary[Vector2i, bool] = {}
+## Changed while hidden: Godot builds no runtime tile data (navigation insets, feet, blocked props)
+## for a layer that is not visible in the tree and does not build it later when the layer shows. A
+## room staged hidden (DungeonManager, veil) kept the tiles' original polygons, so the navigation of
+## ground and plateau joined at every edge (bug reports 23.10.2026 #03d88a6b, #536bc219). Once the
+## layer shows, its runtime data is built again (a frame later: in the frame it shows, it is still
+## skipped).
+var _painted_hidden := false
 
 
 func _ready() -> void:
@@ -285,7 +345,25 @@ func _ready() -> void:
 		var rock := ShaderMaterial.new()
 		rock.shader = ROCK_SHADER
 		material = rock
+	changed.connect(_on_layer_changed)
 	paint()
+
+
+func _on_layer_changed() -> void:
+	if is_inside_tree() and not is_visible_in_tree():
+		_painted_hidden = true
+
+
+func _on_visible_again() -> void:
+	if not _painted_hidden or not is_visible_in_tree():
+		return
+	_painted_hidden = false
+	get_tree().process_frame.connect(_rebuild_runtime_data, CONNECT_ONE_SHOT)
+
+
+func _rebuild_runtime_data() -> void:
+	if is_instance_valid(self) and is_inside_tree():
+		notify_runtime_tile_data_update()
 
 
 static func tile_to_local(tile: Vector2i) -> Vector2:
@@ -446,6 +524,11 @@ func get_wall_mass() -> Dictionary[Vector2i, bool]:
 		for tile: Vector2i in [pillar, pillar + Vector2i.DOWN]:
 			if floor_rect.has_point(tile):
 				mass[tile] = true
+	# Plateaus, ladders and stairs (M3) are rock for the ground level.
+	for tiles: Array[Vector2i] in [plateau_tiles, ladder_tiles, stair_tiles]:
+		for tile in tiles:
+			if floor_rect.has_point(tile):
+				mass[tile] = true
 	for tile in _opened_walls:
 		mass.erase(tile)
 	for y in range(niche_rect.position.y, niche_rect.end.y):
@@ -584,19 +667,152 @@ func is_navigation_blocked(tile: Vector2i) -> bool:
 
 
 func _use_tile_data_runtime_update(coords: Vector2i) -> bool:
-	return _navigation_blocked.has(coords)
+	return _navigation_blocked.has(coords) or _nav_insets.has(coords) or _nav_feet.has(coords)
 
 
 func _tile_data_runtime_update(coords: Vector2i, tile_data: TileData) -> void:
 	if tile_set == null or tile_set.get_navigation_layers_count() == 0:
 		return
 	var polygon: NavigationPolygon = null
-	if not _navigation_blocked[coords]:
+	if _nav_insets.has(coords) and not _navigation_blocked.get(coords, false):
+		var unit := float(tile_set.tile_size.x)
+		polygon = inset_polygon(_nav_insets[coords], unit, HeightRules.NAV_INSET, HeightField.band_of(unit))
+	elif _nav_feet.has(coords) and not _navigation_blocked.get(coords, false):
+		var unit := float(tile_set.tile_size.x)
+		polygon = foot_polygon(unit, HeightField.front_of(unit))
+	elif not _navigation_blocked.get(coords, false):
 		var source := tile_set.get_source(get_cell_source_id(coords)) as TileSetAtlasSource
 		if source != null:
 			var original := source.get_tile_data(get_cell_atlas_coords(coords), get_cell_alternative_tile(coords))
 			polygon = original.get_navigation_polygon(0) if original != null else null
 	tile_data.set_navigation_polygon(0, polygon)
+
+
+## Square navigation polygon of a tile (centred, size unit) moved in by inset on every side of
+## sides (N=1 E=2 S=4 W=8): a surface tile at an edge to the ground (M3). north_band: the edge in the
+## north lies that much further in (HeightField.band_of: the ground walks behind the plateau there).
+static func inset_polygon(sides: int, unit: float, inset: float, north_band := 0.0) -> NavigationPolygon:
+	var half := unit / 2.0
+	var top := -half + (inset + north_band if sides & 1 else 0.0)
+	var right := half - (inset if sides & 2 else 0.0)
+	var bottom := half - (inset if sides & 4 else 0.0)
+	var left := -half + (inset if sides & 8 else 0.0)
+	var polygon := NavigationPolygon.new()
+	polygon.vertices = PackedVector2Array([Vector2(left, top), Vector2(right, top), Vector2(right, bottom), Vector2(left, bottom)])
+	polygon.add_polygon(PackedInt32Array([0, 1, 2, 3]))
+	return polygon
+
+
+## Navigation polygon of a cliff or ladder tile (centred, size unit): the ground below its front of
+## front px (HeightField.front_of), the rest of the tile is the front itself (D-205).
+static func foot_polygon(unit: float, front: float) -> NavigationPolygon:
+	var half := unit / 2.0
+	var polygon := NavigationPolygon.new()
+	polygon.vertices = PackedVector2Array([Vector2(-half, -half + front), Vector2(half, -half + front), Vector2(half, half), Vector2(-half, half)])
+	polygon.add_polygon(PackedInt32Array([0, 1, 2, 3]))
+	return polygon
+
+
+# --- Height (M3) ---
+
+## The two levels of the room (HeightLayout) from the height markers and the floor mask.
+func get_height_layout() -> HeightLayout:
+	if _height_layout == null:
+		_height_layout = HeightLayout.build(plateau_tiles, ladder_tiles, stair_tiles, get_floor_mask())
+	return _height_layout
+
+
+## What a player sees as the room (hook for RoomVeil, M3): the floor mask plus every height tile,
+## so a veil over a prepared room also darkens its plateaus.
+func get_room_shape_mask() -> Dictionary[Vector2i, bool]:
+	var mask := get_floor_mask()
+	if has_height():
+		for tile: Vector2i in get_height_layout().get_height_tiles():
+			mask[tile] = true
+	return mask
+
+
+func has_height() -> bool:
+	return not (plateau_tiles.is_empty() and ladder_tiles.is_empty() and stair_tiles.is_empty())
+
+
+## The HeightField of the painted room (null without height or outside the tree).
+func get_height_field() -> HeightField:
+	return _height_field
+
+
+## Tiles of both levels reachable from the entrance on foot: the walkable ground plus plateau
+## surfaces, over stairs (and ladders unless for_enemy), never across an edge or a cliff.
+func get_height_reachable_tiles(for_enemy := false) -> Dictionary[Vector2i, bool]:
+	var layout := get_height_layout()
+	var open := get_walkable_tiles()
+	for tile: Vector2i in layout.surface:
+		open[tile] = true
+	for tile: Vector2i in layout.stairs:
+		open[tile] = true
+	if not for_enemy:
+		for tile: Vector2i in layout.ladders:
+			open[tile] = true
+	return HeightLayout.reachable(layout, open, get_entrance_inside_tile(), for_enemy)
+
+
+## Cells of the height on this layer and the HeightField with walls, areas and pictures.
+func _paint_height() -> void:
+	_height_layout = null
+	_nav_insets.clear()
+	_nav_feet.clear()
+	if not has_height():
+		if _height_field != null:
+			_height_field.queue_free()
+			_height_field = null
+		return
+	var layout := get_height_layout()
+	for tile: Vector2i in layout.edge_sides:
+		_nav_insets[tile] = layout.edge_sides[tile]
+	# Beside a cliff, stairs or ladder the surface ends too (HeightLayout.foot_sides).
+	for tile: Vector2i in layout.foot_sides:
+		_nav_insets[tile] = int(_nav_insets.get(tile, 0)) | layout.foot_sides[tile]
+	# Stairs keep their navigation off the ground beside them: enemies walk up from below only.
+	for tile: Vector2i in layout.connector_sides:
+		if layout.stairs.has(tile):
+			_nav_insets[tile] = layout.connector_sides[tile]
+	# Cliffs and ladders: the ground in front of the half-high front is ground like beside it.
+	for tile: Vector2i in layout.cliffs.keys() + layout.ladders.keys():
+		_nav_feet[tile] = true
+	if not get_used_cells().is_empty():
+		notify_runtime_tile_data_update()
+	if Engine.is_editor_hint() or tile_set == null or not _terrain_active:
+		return
+	if _height_field == null:
+		_height_field = HeightField.new()
+		add_child(_height_field, false, Node.INTERNAL_MODE_BACK)
+	_height_field.build(self, layout, WallAutotile.biome_of(tile_set), _look)
+
+
+## Main-layer cell of a height tile with the terrain: a floor cell on every one (surface and stairs
+## with navigation, cliffs and ladders with navigation on the ground in front of their front only,
+## _nav_feet; their walls are bodies of the HeightField). False = no height tile.
+func _put_height_cell(tile: Vector2i) -> bool:
+	if not (plateau_tiles.has(tile) or ladder_tiles.has(tile) or stair_tiles.has(tile)):
+		return false
+	var source := get_floor_source()
+	if source == SOURCE_ID:
+		_put_tile(tile, FLOOR_TILES[0])
+	else:
+		set_cell(tile, source, RockTerrain.ground_coords(_floor_cells.get(tile, FLOOR_TILES[0]).x))
+	return true
+
+
+## The floor mask the rock is drawn with (pieces, fillets): height tiles count as floor, a plateau is
+## no rock any more (D-205); collision and every floor rule keep the floor mask.
+func _rock_draw_mask(floor_mask: Dictionary[Vector2i, bool]) -> Dictionary[Vector2i, bool]:
+	if not has_height():
+		return floor_mask
+	var mask := floor_mask.duplicate()
+	for tiles: Array[Vector2i] in [plateau_tiles, ladder_tiles, stair_tiles]:
+		for tile in tiles:
+			mask[tile] = true
+	return mask
 
 
 ## Abyss tiles: not walkable, crossable by a dash when at most MAX_DASH_GAP wide (D-086).
@@ -803,6 +1019,8 @@ func get_backdrop_north_rows() -> int:
 ## follows later moves of the room.
 func set_biome_blend(next_tileset: TileSet, next_tint: Color, from_row: float, to_row: float) -> void:
 	_blend_rows = Vector2(from_row, to_row)
+	# The lip sprites get the next biome's rock in the same blend (_paint_lips, after the layers).
+	call_deferred(&"_paint_lips")
 	if _blend_material == null:
 		_blend_material = ShaderMaterial.new()
 		_blend_material.shader = BLEND_SHADER
@@ -841,6 +1059,20 @@ func get_blend_progress(local_y: float) -> float:
 	if is_equal_approx(from_y, to_y):
 		return 1.0
 	return clampf((local_y - position.y - from_y) / (to_y - from_y), 0.0, 1.0)
+
+
+## The blend layers draw over the layers of the old biome at their z. A campfire built in stages gets
+## its blend before its paint, so the draw layers (rock with its brick fronts) came after them and
+## covered the new biome's walls (bug report 17.10.2026 #6be25fbd: old-biome walls with patches of
+## the new one beside the door): put them back behind every other child.
+func _raise_blend_layers() -> void:
+	for layer: TileMapLayer in [_blend_backdrop, _blend_layer]:
+		if layer == null or not is_instance_valid(layer) or layer.get_parent() != self:
+			continue
+		if layer.get_index(true) == get_child_count(true) - 1:
+			continue
+		remove_child(layer)
+		add_child(layer, false, Node.INTERNAL_MODE_FRONT)
 
 
 func _make_blend_layer(layer: TileMapLayer, layer_name: String, layer_z: int) -> TileMapLayer:
@@ -888,6 +1120,12 @@ func _update_blend_range() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_TRANSFORM_CHANGED:
 		_update_blend_range()
+	elif what == NOTIFICATION_VISIBILITY_CHANGED:
+		_on_visible_again()
+	elif what == NOTIFICATION_PREDELETE:
+		# Lips that never reached the room (freed before the deferred attach) go with the layer.
+		if _lips != null and is_instance_valid(_lips) and not _lips.is_inside_tree():
+			_lips.free()
 
 
 ## Swaps the tileset (biome art). All tilesets share the same atlas layout.
@@ -895,6 +1133,7 @@ func use_tileset(new_tileset: TileSet) -> void:
 	# The wall pieces of the new biome must exist before the cells point at them.
 	WallAutotile.ensure_source(new_tileset)
 	AbyssAutotile.ensure_source(new_tileset)
+	AbyssRims.ensure_source(new_tileset)
 	# The cave pieces too (same source ids and layout in every biome); without them the room
 	# falls back to masonry on the next paint.
 	var had_terrain := _terrain_active
@@ -905,31 +1144,67 @@ func use_tileset(new_tileset: TileSet) -> void:
 			(layer as TileMapLayer).tile_set = new_tileset
 	if had_terrain != terrain and is_inside_tree():
 		paint()
-	# The rock faces and the water take the biome's colours.
-	if is_inside_tree():
+	# The rock faces, the water, the lips and the puddles take the biome's colours (a held paint
+	# draws them later). Lips and puddles are sprites holding the old biome's pictures: a room
+	# painted in the template's crypt tileset before its biome came kept crypt rock on its block
+	# tops (bug report 16.10.2026, slime grotto).
+	if is_inside_tree() and not _paint_held:
 		_paint_cliffs()
 		_paint_water()
+		_paint_lips()
+		_paint_puddles(_puddle_tiles.duplicate())
+		_paint_height()
 
 
 func get_backdrop() -> TileMapLayer:
 	return _backdrop
 
 
+## Holds every paint back (call before the layer enters the tree): the cells, collision and
+## navigation come with release_paint(). Until then the layer has no cells.
+func hold_paint() -> void:
+	_paint_held = true
+
+
+## Paints what was held back (once, with everything set since); a no-op without a hold.
+func release_paint() -> void:
+	if not _paint_held:
+		return
+	_paint_held = false
+	if not _paint_due:
+		return
+	_paint_due = false
+	paint()
+	# A campfire's blend copied no cells while they were missing (set_biome_blend).
+	if _blend_layer != null:
+		_copy_cells_to_blend()
+
+
+func is_paint_held() -> bool:
+	return _paint_held
+
+
 func paint() -> void:
 	_paint_queued = false
+	if _paint_held:
+		_paint_due = true
+		return
 	clear()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = floor_seed
 	_floor_cells.clear()
+	_height_layout = null
 	if _abyss_under != null:
 		_abyss_under.clear()
 	for layer in [_zone_layer, _overlay_layer, _rock_layer]:
 		if layer != null:
 			(layer as TileMapLayer).clear()
+	_paint_puddles([])
 	_look = _look_of_style()
 	_terrain_active = false
 	if WallAutotile.ensure_source(tile_set):
 		AbyssAutotile.ensure_source(tile_set)
+		AbyssRims.ensure_source(tile_set)
 		_terrain_active = RockTerrain.ensure_sources(tile_set) and RockTerrain.has_look(tile_set, _look)
 		_paint_from_mask(rng)
 		if _terrain_active:
@@ -940,6 +1215,9 @@ func paint() -> void:
 	_paint_mist()
 	_paint_cliffs()
 	_paint_water()
+	_paint_lips()
+	_raise_blend_layers()
+	_paint_height()
 
 
 ## Floor of the room plus both door corridors, without walls and pillars. Abyss tiles (A4) stay in
@@ -966,6 +1244,8 @@ func get_floor_mask() -> Dictionary[Vector2i, bool]:
 ## with edges, enclosed rock as the plain wall-top tile (the rock shader turns it into stones).
 func _paint_from_mask(rng: RandomNumberGenerator) -> void:
 	var floor_mask := get_floor_mask()
+	var draw_mask := _rock_draw_mask(floor_mask)
+	_update_lip_blockers()
 	var rect := _get_painted_rect()
 	var parts := get_painted_parts()
 	for y in range(rect.position.y, rect.end.y):
@@ -981,7 +1261,7 @@ func _paint_from_mask(rng: RandomNumberGenerator) -> void:
 				_paint_floor_cell(tile)
 				continue
 			if _terrain_active:
-				_paint_rock_cell(tile, floor_mask)
+				_paint_rock_cell(tile, floor_mask, draw_mask)
 				continue
 			var piece := WallAutotile.cell_for_floor(tile, floor_mask)
 			if piece == WallAutotile.ROCK:
@@ -993,7 +1273,7 @@ func _paint_from_mask(rng: RandomNumberGenerator) -> void:
 	if _terrain_active:
 		for tile: Vector2i in floor_mask:
 			if parts.size() <= 1 or _in_any(parts, tile):
-				_paint_fillet(tile, floor_mask)
+				_paint_fillet(tile, draw_mask)
 
 
 ## Editor view (no generated pieces there): the hand-drawn outer wall, walls as pillar tiles.
@@ -1119,6 +1399,8 @@ static func tile_bounds(tiles: Array[Vector2i]) -> Rect2i:
 ## The second brick pattern is picked from the tile position instead of the paint RNG.
 func _repaint_cells(area: Dictionary[Vector2i, bool]) -> void:
 	var floor_mask := get_floor_mask()
+	var draw_mask := _rock_draw_mask(floor_mask)
+	_update_lip_blockers()
 	for tile: Vector2i in area:
 		if not is_painted(tile):
 			continue
@@ -1132,7 +1414,7 @@ func _repaint_cells(area: Dictionary[Vector2i, bool]) -> void:
 				_rock_layer.erase_cell(tile)
 			continue
 		if _terrain_active:
-			_paint_rock_cell(tile, floor_mask)
+			_paint_rock_cell(tile, floor_mask, draw_mask)
 			continue
 		var piece := WallAutotile.cell_for_floor(tile, floor_mask)
 		if piece == WallAutotile.ROCK:
@@ -1142,11 +1424,12 @@ func _repaint_cells(area: Dictionary[Vector2i, bool]) -> void:
 		else:
 			set_cell(tile, SOURCE_WALL, piece)
 	if _terrain_active:
+		_paint_lips()
 		# Fillets of the changed cells and of the floor around them.
 		for tile: Vector2i in area:
 			for offset: Vector2i in [Vector2i.ZERO, Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i(-1, -1), Vector2i(1, -1)]:
 				if floor_mask.has(tile + offset) and is_painted(tile + offset):
-					_paint_fillet(tile + offset, floor_mask)
+					_paint_fillet(tile + offset, draw_mask)
 
 
 ## Solid rock around the room on a child layer below every room's tiles (also below neighbours,
@@ -1188,9 +1471,10 @@ func get_rock_fill_cell() -> Vector3i:
 ## masonry rooms too: both share the rock, its fill around the room and the soft doors, so neither
 ## has to give way to the other where they meet (PassageSeam, DoorStyle). get_look() tells them apart.
 func is_cave_look() -> bool:
-	if not _terrain_active:
+	if not is_terrain_planned():
 		return false
-	return _look == RockTerrain.Look.CAVE or RockTerrain.floor_source(_look, tile_set) == RockTerrain.SOURCE_MASONRY_GROUND
+	var look := get_planned_look()
+	return look == RockTerrain.Look.CAVE or RockTerrain.floor_source(look, tile_set) == RockTerrain.SOURCE_MASONRY_GROUND
 
 
 ## Atlas source of plain floor cells (SOURCE_ID without the terrain, else the look's floor source).
@@ -1210,6 +1494,23 @@ func is_terrain_drawn() -> bool:
 	return _terrain_active
 
 
+## Is the terrain drawn, or will it be once the paint held back is done? A room built in stages
+## (DungeonManager, feedback 16.10.2026) paints its tiles a frame after its doors, secret niche and
+## wall sources were made; they ask this and get_planned_look (bug reports 17.10.2026: brick cracks
+## and hard gates in cave rooms, #5bf2c82e, #b153783c).
+func is_terrain_planned() -> bool:
+	if _terrain_active:
+		return true
+	if tile_set == null or Engine.is_editor_hint() or not (_paint_held or _paint_due or _paint_queued):
+		return false
+	return WallAutotile.ensure_source(tile_set) and RockTerrain.ensure_sources(tile_set) and RockTerrain.has_look(tile_set, _look_of_style())
+
+
+## The look the walls are drawn in, or will be (is_terrain_planned).
+func get_planned_look() -> RockTerrain.Look:
+	return _look if _terrain_active else _look_of_style()
+
+
 func _look_of_style() -> RockTerrain.Look:
 	return RockTerrain.Look.CAVE if rock_style == RockStyle.BLOB else RockTerrain.Look.MASONRY
 
@@ -1227,14 +1528,24 @@ func get_overlay_layer() -> TileMapLayer:
 
 
 ## Solid tile with the terrain: this layer gets the invisible solid tile (collision, no navigation),
-## the rock layer the piece of the mass; enclosed rock is left to the backdrop.
-func _paint_rock_cell(tile: Vector2i, floor_mask: Dictionary[Vector2i, bool]) -> void:
-	set_cell(tile, RockTerrain.SOURCE_GROUND, RockTerrain.SOLID)
+## the rock layer the piece of the mass (drawn with draw_mask, _rock_draw_mask); enclosed rock is
+## left to the backdrop.
+func _paint_rock_cell(tile: Vector2i, floor_mask: Dictionary[Vector2i, bool], draw_mask: Dictionary[Vector2i, bool]) -> void:
 	_ensure_cave_layers()
-	if RockTerrain.is_enclosed(tile, floor_mask):
+	# Height tiles (M3): floor cells, drawn by the HeightField and never as rock (half height, D-205).
+	if _put_height_cell(tile):
+		_rock_layer.erase_cell(tile)
+		return
+	# The collision rounds the outer corners like the art (RockTerrain.solid_corners); a lip lets
+	# characters walk a bit behind it, a front a bit closer to its foot (RockTerrain.FRONT_REACH).
+	var lip := RockTerrain.is_lip(tile, floor_mask, _not_lip_walls)
+	var caps := RockTerrain.lip_caps(tile, floor_mask, _corridor_set) if lip else 0
+	var front := RockTerrain.has_front_reach(tile, floor_mask)
+	set_cell(tile, RockTerrain.SOURCE_GROUND, RockTerrain.solid_coords(RockTerrain.solid_corners(tile, floor_mask), lip, caps, front))
+	if RockTerrain.is_enclosed(tile, draw_mask):
 		_rock_layer.erase_cell(tile)
 	else:
-		_rock_layer.set_cell(tile, RockTerrain.rock_source(_look), RockTerrain.piece_for(tile, floor_mask, get_cliff_faces()))
+		_rock_layer.set_cell(tile, RockTerrain.rock_source(_look), RockTerrain.piece_for(tile, draw_mask))
 
 
 ## Rounded rock in the lower corners of a floor cell between two edges (RockTerrain fillets), on
@@ -1292,12 +1603,189 @@ func _paint_ground_details() -> void:
 				same |= 1 << i
 		_zone_layer.set_cell(tile, zone_source, RockTerrain.zone_coords(zones[tile], same))
 	if tile_set.has_source(RockTerrain.SOURCE_OVERLAY):
+		var puddles: Array[Vector2i] = []
 		for cell in overlay_cells:
 			var tile := Vector2i(cell.x, cell.y)
 			if not _plain_ground(tile, floor_mask):
 				continue
+			if cell.z % RockTerrain.FLIP_BIT == RockTerrain.Overlay.PUDDLE:
+				puddles.append(tile)
+				continue
 			var flip := TileSetAtlasSource.TRANSFORM_FLIP_H if cell.z & RockTerrain.FLIP_BIT else 0
 			_overlay_layer.set_cell(tile, RockTerrain.SOURCE_OVERLAY, Vector2i(cell.z % RockTerrain.FLIP_BIT, 0), flip)
+		_paint_puddles(puddles)
+
+
+## Both lip blocker sets (_not_lips for the lip sprites, _not_lip_walls for the collision).
+func _update_lip_blockers() -> void:
+	_corridor_set.clear()
+	for tile in get_door_corridor_tiles():
+		_corridor_set[tile] = true
+	_not_lips = _lip_blockers()
+	_not_lip_walls = _lip_blockers(false)
+
+
+## Floor cells north of rock that is no lip: door corridors and every cell next to a door of this run
+## (the door's art lies there; places the run does not use are plain wall), abysses (nobody stands
+## there), the floor north of a plateau (M3). around_doors false: corridors, abysses and plateaus only
+## (the collision, _not_lip_walls).
+func _lip_blockers(around_doors := true) -> Dictionary[Vector2i, bool]:
+	var blockers: Dictionary[Vector2i, bool] = {}
+	for tile in get_door_corridor_tiles():
+		blockers[tile] = true
+	var doors: Array[Vector2i] = [get_entrance_door()]
+	doors.append_array(get_exit_doors())
+	if not around_doors:
+		doors.clear()
+	for door in doors:
+		var door_tile := door_tile_of(door.x, door.y, room_size)
+		for dy in range(-1, 2):
+			for dx in range(-1, 2):
+				blockers[door_tile + Vector2i(dx, dy)] = true
+	for tile in get_pit_tiles():
+		blockers[tile] = true
+	# A plateau (M3) is no lip: its surface is walked on, its edge is a wall of the HeightField.
+	for tiles: Array[Vector2i] in [plateau_tiles, ladder_tiles, stair_tiles]:
+		for tile in tiles:
+			blockers[tile + Vector2i.UP] = true
+	return blockers
+
+
+## The lips once more as sprites in the room's y-sort (the room is this layer's parent), sorted at the
+## foot line of their block: the front below a lip, else the lip itself. Same piece, same material.
+## Only with the terrain and inside a room (not in the editor).
+func _paint_lips() -> void:
+	if _lips != null and is_instance_valid(_lips):
+		for child in _lips.get_children():
+			child.free()
+	var room := get_parent() as Node2D
+	if Engine.is_editor_hint() or not _terrain_active or _rock_layer == null or room == null or not is_inside_tree():
+		return
+	# The pieces without the floor in their rounded corners (RockTerrain.lip_texture): the copies lie
+	# over the characters, floor pixels there would cut a figure beside a corner (#581b8b3d).
+	var lip_art := RockTerrain.lip_texture(tile_set, _look)
+	if lip_art == null:
+		return
+	# A room between two biomes: the next biome's piece on top, in the blend's mask (set_biome_blend).
+	var blend_art: Texture2D = null
+	if _blend_layer != null and _blend_layer.tile_set != null and _blend_layer.tile_set.has_source(RockTerrain.rock_source(_look)):
+		blend_art = RockTerrain.lip_texture(_blend_layer.tile_set, _look)
+	var floor_mask := get_floor_mask()
+	if _lips == null or not is_instance_valid(_lips):
+		_lips = Node2D.new()
+		_lips.name = LIPS_NAME
+		_lips.y_sort_enabled = true
+		# Deferred: paint() runs while the room is still adding its children.
+		_attach_lips.call_deferred()
+	var art_tile := float(tile_set.tile_size.x)
+	for tile: Vector2i in floor_mask:
+		var lip := tile + Vector2i.DOWN
+		if _rock_layer.get_cell_source_id(lip) < 0 or not RockTerrain.is_lip(lip, floor_mask, _not_lips):
+			continue
+		var foot := float(lip.y + (2 if WallAutotile.is_front(lip + Vector2i.DOWN, floor_mask) else 1)) * art_tile
+		var sort_y := foot * scale.y - LIP_SORT_FEET
+		var region := Rect2(Vector2(_rock_layer.get_cell_atlas_coords(lip)) * art_tile, Vector2.ONE * art_tile)
+		var at := position + Vector2(float(lip.x) * art_tile * scale.x, sort_y)
+		var offset := Vector2(0.0, (float(lip.y) * art_tile * scale.y - sort_y) / scale.y)
+		_lips.add_child(_lip_sprite(lip_art, region, at, offset, material, modulate))
+		if blend_art != null:
+			# Same sort position: drawn right after (above) the old biome's piece.
+			_lips.add_child(_lip_sprite(blend_art, region, at, offset, _blend_material, _blend_layer.modulate))
+	# A front below a lip or with floor beside it (a block, a step of the outline) sorts at its foot
+	# line too: a figure behind or beside it whose feet are behind that line is drawn behind the whole
+	# block, his weapon with him (bug report 22.10.2026 #c1f94cec, "Layer-Problem": the sword lay
+	# over a pillar's face). Not beside a door corridor (the door's art owns those fronts) nor on a
+	# front fixture (torches and the like stay in front of their wall).
+	for tile in sorted_front_lips(floor_mask):
+		var foot := float(tile.y + 1) * art_tile
+		var sort_y := foot * scale.y - LIP_SORT_FEET
+		var region := Rect2(Vector2(_rock_layer.get_cell_atlas_coords(tile)) * art_tile, Vector2.ONE * art_tile)
+		var at := position + Vector2(float(tile.x) * art_tile * scale.x, sort_y)
+		var offset := Vector2(0.0, (float(tile.y) * art_tile * scale.y - sort_y) / scale.y)
+		_lips.add_child(_lip_sprite(lip_art, region, at, offset, material, modulate))
+		if blend_art != null:
+			_lips.add_child(_lip_sprite(blend_art, region, at, offset, _blend_material, _blend_layer.modulate))
+
+
+## A front that stays on the rock layer only (hook for SecretNiche: the cracked wall's picture lies
+## on it, below the figures; a sorted copy of the front would cover it).
+func keep_front_plain(tile: Vector2i) -> void:
+	if _plain_fronts.has(tile):
+		return
+	_plain_fronts[tile] = true
+	if _lips != null and is_instance_valid(_lips):
+		_paint_lips()
+
+
+## Fronts drawn once more in the y-sort (_paint_lips): rock faces below a lip or with floor west or
+## east of them, away from door corridors and front fixtures, painted on the rock layer.
+func sorted_front_lips(floor_mask: Dictionary[Vector2i, bool]) -> Array[Vector2i]:
+	var fronts: Array[Vector2i] = []
+	if _rock_layer == null:
+		return fronts
+	for tile: Vector2i in _rock_layer.get_used_cells():
+		if floor_mask.has(tile) or not WallAutotile.is_front(tile, floor_mask) or front_fixtures.has(tile) or _plain_fronts.has(tile):
+			continue
+		var beside := RockTerrain.is_lip(tile + Vector2i.UP, floor_mask, _not_lips)
+		for side: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT]:
+			var other := tile + side
+			if floor_mask.has(other) and not _corridor_set.has(other) and not _not_lips.has(other) and not is_pit(other):
+				beside = true
+		if beside:
+			fronts.append(tile)
+	fronts.sort()
+	return fronts
+
+
+func _lip_sprite(texture: Texture2D, region: Rect2, at: Vector2, offset: Vector2, look: Material, tint: Color) -> Sprite2D:
+	var sprite := Sprite2D.new()
+	sprite.texture = texture
+	sprite.region_enabled = true
+	sprite.region_rect = region
+	sprite.centered = false
+	sprite.material = look
+	sprite.modulate = tint
+	sprite.scale = scale
+	sprite.position = at
+	sprite.offset = offset
+	return sprite
+
+
+## Puts the lip sprites into the room (deferred from _paint_lips; skipped if the layer is gone).
+func _attach_lips() -> void:
+	var room := get_parent() as Node2D
+	if _lips != null and is_instance_valid(_lips) and not _lips.is_inside_tree() and room != null:
+		room.add_child(_lips)
+
+
+func get_lips() -> Node2D:
+	return _lips
+
+
+## Small puddles of the overlays in the same water as the pools (WaterArt, playtest 15.10.2026 note
+## 13: "the water looks so different"), not the old overlay sprite. Shape from the tile, no RNG.
+func _paint_puddles(puddles: Array[Vector2i]) -> void:
+	if _puddles != null:
+		_puddles.queue_free()
+		_puddles = null
+	_puddle_tiles = puddles.duplicate()
+	if puddles.is_empty() or Engine.is_editor_hint():
+		return
+	_puddles = Node2D.new()
+	_puddles.name = PUDDLES_NAME
+	add_child(_puddles, false, Node.INTERNAL_MODE_BACK)
+	var art_tile := float(tile_set.tile_size.x)
+	var biome := WallAutotile.biome_of(tile_set)
+	for tile in puddles:
+		var puddle := AnimatedProp.new()
+		puddle.frame_size = Vector2i(WaterArt.TILE, WaterArt.TILE)
+		puddle.fps = WaterArt.FPS
+		puddle.pivot = Vector2.ZERO
+		puddle.strip = WaterArt.small_puddle_strip(biome, absi(hash(tile)))
+		puddle.position = Vector2(tile) * art_tile
+		puddle.scale = Vector2.ONE * art_tile / float(WaterArt.TILE)
+		_puddles.add_child(puddle)
+		puddle.frame = absi(hash(tile)) % WaterArt.FRAMES
 
 
 func _plain_ground(tile: Vector2i, floor_mask: Dictionary[Vector2i, bool]) -> bool:
@@ -1333,11 +1821,13 @@ func _erase_ground_details(tile: Vector2i) -> void:
 ## Abyss piece of a pit tile on layer (bridges count as abyss for the rim).
 func _set_abyss_cell(layer: TileMapLayer, tile: Vector2i) -> void:
 	var piece := AbyssAutotile.cell_for(tile, _is_abyss)
-	if piece == AbyssAutotile.VOID or layer.tile_set == null or not layer.tile_set.has_source(SOURCE_ABYSS_PIECES):
+	if piece == AbyssAutotile.VOID or layer.tile_set == null or not layer.tile_set.has_source(AbyssAutotile.SOURCE_ID):
 		var variants := AbyssAutotile.ART_VOID
 		layer.set_cell(tile, SOURCE_ABYSS, variants[absi(hash(tile)) % variants.size()])
-	else:
+	elif layer.tile_set.has_source(SOURCE_ABYSS_PIECES):
 		layer.set_cell(tile, SOURCE_ABYSS_PIECES, piece)
+	else:
+		layer.set_cell(tile, AbyssAutotile.SOURCE_ID, piece)
 
 
 func _is_abyss(tile: Vector2i) -> bool:
@@ -1443,26 +1933,26 @@ func _paint_cliffs() -> void:
 			child.queue_free()
 	if Engine.is_editor_hint() or tile_set == null or not has_pits():
 		return
-	# A cave's abyss falls away under the same rock face as its walls (M1).
-	var texture: Texture2D = RockTerrain.cliff_texture(WallAutotile.biome_of(tile_set)) if _terrain_active and _look == RockTerrain.Look.CAVE else null
-	if texture == null:
-		var path := CLIFF_ART_PATH % WallAutotile.biome_of(tile_set)
-		if not ResourceLoader.exists(path):
-			path = CLIFF_ART_PATH % "crypt"
-		if not ResourceLoader.exists(path):
-			return
-		texture = load(path) as Texture2D
 	if _cliffs == null:
 		_cliffs = Node2D.new()
 		_cliffs.name = CLIFF_NAME
 		add_child(_cliffs, false, Node.INTERNAL_MODE_BACK)
 	var art_tile := float(tile_set.tile_size.x)
-	var floor_mask := get_floor_mask()
+	# Terrain rooms (both looks): the face sinks into the void below the abyss's own rim (AbyssFace,
+	# playtest 15.10.2026), one picture per abyss piece.
+	if _terrain_active and _paint_abyss_faces(art_tile):
+		return
+	var path := CLIFF_ART_PATH % WallAutotile.biome_of(tile_set)
+	if not ResourceLoader.exists(path):
+		path = CLIFF_ART_PATH % "crypt"
+	if not ResourceLoader.exists(path):
+		return
+	var texture := load(path) as Texture2D
 	for tile in get_pit_tiles():
 		if not _has_cliff(tile):
 			continue
-		var left := _has_cliff(tile + Vector2i.LEFT) or _is_rock_face(tile + Vector2i.LEFT, floor_mask)
-		var right := _has_cliff(tile + Vector2i.RIGHT) or _is_rock_face(tile + Vector2i.RIGHT, floor_mask)
+		var left := _has_cliff(tile + Vector2i.LEFT)
+		var right := _has_cliff(tile + Vector2i.RIGHT)
 		var piece := 3
 		if left and right:
 			piece = 1
@@ -1479,27 +1969,37 @@ func _paint_cliffs() -> void:
 		_cliffs.add_child(sprite)
 
 
+## The faces of a terrain room over every cliff tile (AbyssFace); false without the art.
+func _paint_abyss_faces(art_tile: float) -> bool:
+	var biome := WallAutotile.biome_of(tile_set)
+	for tile in get_cliff_tiles():
+		var piece := AbyssAutotile.cell_for(tile, _is_abyss)
+		# A face ends softly beside abyss without a face (an inner corner of the abyss).
+		var fade_left := is_pit(tile + Vector2i.LEFT) and not _has_cliff(tile + Vector2i.LEFT)
+		var fade_right := is_pit(tile + Vector2i.RIGHT) and not _has_cliff(tile + Vector2i.RIGHT)
+		var texture := AbyssFace.texture_for(tile_set, biome, piece.x, piece.y, fade_left, fade_right)
+		if texture == null:
+			return false
+		var sprite := Sprite2D.new()
+		sprite.texture = texture
+		sprite.centered = false
+		sprite.position = Vector2(tile) * art_tile
+		_cliffs.add_child(sprite)
+	return true
+
+
 ## A pit tile with solid ground or a wall right north of it (no other pit, no bridge).
 func _has_cliff(tile: Vector2i) -> bool:
 	return is_pit(tile) and not _is_abyss(tile + Vector2i.UP)
 
 
-## Abyss tiles whose cliff is the cave's rock face (cave look): a rock front beside one runs on into
-## it and the cliff into the front, one face without a seam (M1, playtest 15.10.2026).
-func get_cliff_faces() -> Dictionary[Vector2i, bool]:
-	var faces: Dictionary[Vector2i, bool] = {}
-	if not _terrain_active or _look != RockTerrain.Look.CAVE:
-		return faces
-	_update_pit_sets()
-	for tile: Vector2i in _pit_set:
+## Pit tiles that show a rock face (the north edge of every abyss), sorted.
+func get_cliff_tiles() -> Array[Vector2i]:
+	var cliffs: Array[Vector2i] = []
+	for tile in get_pit_tiles():
 		if _has_cliff(tile):
-			faces[tile] = true
-	return faces
-
-
-## Is the tile a solid rock front (the cave's face) a cliff beside it runs on into?
-func _is_rock_face(tile: Vector2i, floor_mask: Dictionary[Vector2i, bool]) -> bool:
-	return _terrain_active and _look == RockTerrain.Look.CAVE and not floor_mask.has(tile) and WallAutotile.is_front(tile, floor_mask)
+			cliffs.append(tile)
+	return cliffs
 
 
 ## Shallow water overlay and its slow area (ShallowWater), runtime only.

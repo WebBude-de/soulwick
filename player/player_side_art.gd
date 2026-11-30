@@ -5,10 +5,13 @@ extends RefCounted
 ## player's SpriteFrames and the character's clothing masks (CharacterData.tint_masks), once and only
 ## in memory, so the character colours keep working without touching art/ or characters/. Delivered
 ## strips are taken by name; missing ones fall back to frames that exist (placeholders). Hook for the
-## art round: put the same animations into art/characters/player/player_frames.tres and
-## characters/hero.tres, then ensure() finds them and does nothing.
+## art round: put the same animations into art/characters/player/player_frames.tres and the
+## characters (characters/wick.tres, ember.tres, moss.tres, frost.tres), then ensure() finds them
+## and does nothing.
 ## Squash, stretch and the salto turn of the double jump are not frames: SidePlayerFx scales and
-## turns the sprite.
+## turns the sprite. ensure() also adds the sprint and the stomp (SideSpeedArt), so a look baked from
+## the base frames (PlayerLook.frames_for) has all side animations in its colours (feedback
+## #31d6e702: the sprint was added later to the baked frames and showed the art's own colours).
 
 const JUMP := &"side_jump"
 const LAND := &"side_land"
@@ -72,6 +75,7 @@ static func ensure(sprite: AnimatedSprite2D) -> void:
 			SpriteStrip.add_strip(frames, WALL_SLIDE, wall_slide, FRAME, WALL_SLIDE_FPS, true)
 		else:
 			_add_single(frames, WALL_SLIDE, FALL_TEXTURE, 0, 1.0)
+	SideSpeedArt.ensure(sprite)
 	if data == null:
 		return
 	_add_mask(data, JUMP, JUMP_MASK)

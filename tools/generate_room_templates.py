@@ -6,7 +6,7 @@ Usage (from the project root):
     python tools/generate_room_templates.py --check    build and check only, write nothing
     python tools/generate_room_templates.py --list     print every plan and the templates it makes
 
-Plans live in dungeon/rooms/plans/<group>/<id>.txt (docs/design/claude_design_antwort/02_grundrisse.md).
+Plans live in dungeon/rooms/plans/<group>/<id>.txt (docs/design/responses/02_grundrisse.md).
 A plan file has a header ("key: value" lines, "#" comments), a line "---" and the ASCII grid:
 
     name: Grabhalle               shown nowhere, for people
@@ -51,8 +51,16 @@ RoomTiles.room_size. Legend (02_grundrisse.md, plus a few cells of our own, mark
               m* moss (floor)
   zones       ;  slab (way, middle)   ,  cobble (old paths)   :  dirt (edges, bays)
               %  rubble (under collapses)   - floor with a zone look (Makeover 2, M1)
-  height      ^  plateau   L  ladder   &  stairs cut into a cliff - prepared for M3: built as rock
-              until then, the tiles are kept as metadata (plateau_tiles, ladder_tiles, stair_tiles)
+  height      ^  plateau   L  ladder   &  stairs cut into a cliff (M3, Makeover 3 §8): RoomTiles
+              plateau_tiles, ladder_tiles, stair_tiles (HeightLayout). A plateau tile with floor right
+              below it is the cliff (its front), every other one walkable surface one level up;
+              stairs and ladders sit in the cliff row (floor below, surface above). Stairs are for
+              everyone, ladders for players only.
+  A plan may add a second grid after a line "--- height" (same size): there '^ L &' mark the height
+  and the main grid keeps what stands on it - '.', a zone, or one of PLATEAU_ITEMS on a plateau
+  surface (M3b, D-189, Makeover 3 §8): a chest 'c' ("Truhen auf Plateaus"), a floor source or a
+  guard ("Bogenschuetzen auf Plateaus"), the soul flame 'f', a relic 'R', a soul '*' or a light
+  ('C B t u'). Every other cell of the height grid is '.' or ' '.
   sources     G  grave    s  sarcophagus    p  puddle    i  floor rift    v  lava vent
               (floor sources follow the biome of the template: G in the crypt, p in the grotto,
               i in the shadow realm, v in the ember forge; s stays a sarcophagus in the crypt)
@@ -85,15 +93,20 @@ Rules checked for every template (the generator stops on the first broken plan):
   - wall mass: a wall with floor south of it has a crown above it (WallAutotile.is_valid_mass);
   - entrance, exits and side doors: two tiles of floor straight in, no abyss in their lane, no
     prop, source or objective in their lane, no front fixture right beside a north door; template
-    torches keep 4 columns from the exit door (the door brings its own, D1);
+    torches closer than DOOR_TORCH_CLEARANCE columns to the exit door are left out (the door brings
+    its own, D1); every combat plan keeps a place for a west and an east door (ExitRules: a room may
+    be entered from the side), so no plateau or rock may fill a whole side wall;
   - every floor tile reachable on foot from the entrance with every solid prop and every source
     treated as blocked (sources never close a way), every door reachable;
-  - no decoration on a tile that is the only way (articulation point of the floor);
+  - no decoration on a tile that is the only way (articulation point of the floor), and no group
+    that closes a short way around it (the floor beside it stays joined within two tiles);
   - spike traps only with a reason: next to a chest or in a side passage;
   - the floor tile in front of a cracked wall ('q') stays free (no prop, no spawn marker, no group):
     the secret niche needs it; an explosive barrel ('F') right beside it opens the wall without a
     bomber, staff or hammer (its blast reaches the front from the row below it, one column aside);
   - at most one decoration group per 20 floor tiles; groups at walls and corners;
+  - clean abyss edges (playtest 15.10.2026): no wall front beside an abyss, no abyss touching another
+    abyss or rock only at a corner (abyss_contact_problem; RoomPlanChecks checks the built room);
   - spawn markers: count per size (D-086, S >= 5, M >= 8, L >= 12, at most 14), on free reachable
     floor, away from every entrance.
 
@@ -103,6 +116,25 @@ Cave plans (rock: blob, M1, Makeover 2/3) besides:
   - no straight outline edge longer than CAVE_MAX_EDGE tiles (doors break an edge);
   - floor (without water and abyss) at most CAVE_FLOOR_SHARE of the plan grid;
   - single-player cave plans between 17x11 and 23x13 cells (L plans for groups are larger).
+Height (M3, HeightLayout in dungeon/rooms/height/; plateaus count as rock for every rule above):
+  - stairs and ladders in the cliff row: plain floor below them (kept free: no prop, no source),
+    plateau surface above them; every cliff has surface above it (a plateau has two rows at least);
+  - no plateau tile right above an abyss or water, none (and no foot of stairs) in a door lane;
+  - no free-standing rock block right beside or below a plateau (it reads as a lower step);
+  - plateaus are half high (D-205) and stand free: no rock among the eight neighbours of a height
+    tile (PLATEAU_WALL_GAP), so no platform touches the outer wall; the floor ring around it may be
+    one tile wide (no one-tile slot rule between a plateau and the rock);
+  - every plateau has stairs or a ladder and all of its surface is reached from them (chests,
+    sources and solid lights on it count as blocked), at least MIN_PLATEAU_SURFACE surface tiles;
+  - sources, guards and the soul flame on a plateau only where it has stairs (enemies come down and
+    go up to the flame; a ladder plateau stays a safe island, D-189); things players take or light
+    (chest, relic, soul, torch stand) off the edges (no ground among their eight neighbours), out of
+    reach from below; a source in the north row of its plateau stands PLATEAU_NORTH_SOURCE_SHIFT
+    south of the tile centre (its stone stays out of the band behind the north edge);
+  - nothing solid (chest, solid decoration, solid objective) on the ground right behind a plateau's
+    north edge: its foot would lie on the rim line and it would seem to float over the edge;
+  - cave combat plans with plateaus: at most MAX_PLATEAUS of them, covering PLATEAU_SHARE of the
+    floor (the plateau tiles included), so a room reads at a glance (two levels at most).
 What the generator adds (fixed per template from its id, no dungeon RNG):
   - floor zones as frayed patches of 4-12 tiles (dirt in bays, slab on the way, cobble on an old
     path, rubble under fallen things) where the plan draws few itself (cave plans);
@@ -187,8 +219,10 @@ DOOR_LANE_ROWS = 2
 # Two special rooms behind two north doors only fit side by side from 8 columns apart (R5,
 # DungeonManager._ways_fit), so plans put their own branch places near the side walls.
 BRANCH_DOOR_SPACING = 5
-# Template torches keep this many columns from the exit door (the door brings its own, D1).
-DOOR_TORCH_CLEARANCE = 4
+# Template torches keep this many columns from the exit door (the door brings its own torches, D1).
+# A plan torch closer than that is left out (G2 15.10.2026: two torches right beside each other next
+# to a gate). TESTWERT
+DOOR_TORCH_CLEARANCE = 5
 # Front fixtures keep this many columns from a north door (its arch is 1.5 tiles wide).
 DOOR_FIXTURE_CLEARANCE = 1
 # A cracked wall in the north wall keeps this many columns from a north door: the niche behind it
@@ -229,6 +263,29 @@ SOLID_DECO = set("crbaFoPDZ")
 ZONE_CELLS = {";": 0, ",": 1, ":": 2, "%": 3}
 ZONE_SLAB, ZONE_COBBLE, ZONE_DIRT, ZONE_RUBBLE = 0, 1, 2, 3
 HEIGHT_CELLS = {"^": "plateau", "L": "ladder", "&": "stairs"}
+# Things a plan may put on a plateau surface (height grid, M3b, D-189, Makeover 3 §8): chests ("Umweg
+# lohnt"), floor sources and guards ("Druck von oben"), the soul flame, relics, souls and lights of the
+# modes. Sarcophagi, altars, fields and the escort stay on the ground (the escort way runs below).
+PLATEAU_ITEMS = {"c", "f", "R", "*", "C", "B", "t", "u"} | {c for c in FLOOR_SOURCES if c != "s"} | set(GUARDS)
+# On a plateau these need stairs: enemies come out there and walk down, or go up to the flame.
+PLATEAU_STAIRS_ITEMS = {"f"} | {c for c in FLOOR_SOURCES if c != "s"} | set(GUARDS)
+# Things players take or light stand off the edges of their plateau (nobody reaches them from below).
+PLATEAU_BACK_ITEMS = {"c", "R", "*", "t", "u"}
+# Height rules (M3, Makeover 3 §8; TESTWERTE): plateaus per cave combat room, their share of the
+# floor (plateau tiles included), smallest surface of one plateau.
+MAX_PLATEAUS = 2
+PLATEAU_SHARE = (0.10, 0.25)
+MIN_PLATEAU_SURFACE = 4
+# Floor kept between a plateau and any rock (D-205, CR6; TESTWERT): no rock among the eight
+# neighbours of a height tile, so a platform never touches the outer wall ("man denkt, man kann aus
+# der Map laufen", #25371167, #276ffad7). HeightLayout.problems checks the same in the live room.
+PLATEAU_WALL_GAP = 1
+# A source in the north row of its plateau stands this far south of the tile centre (world px,
+# TESTWERT): a grave sorts at the foot of its stone (SpawnSource, 37 px above its pivot), and that foot
+# has to lie south of the band behind the north edge (HeightField.BAND, 16 world px), or the plateau's
+# copy over the figures behind it covers the stone (bug report 22.10.2026 #28fef95b, "Das ist
+# ineinander verbuggt").
+PLATEAU_NORTH_SOURCE_SHIFT = 8
 # RoomTiles.RockStyle.
 ROCK_STYLES = {"wall": 0, "blob": 1}
 
@@ -285,6 +342,8 @@ class Plan:
         self.group = path.parent.name
         self.header = {}
         self.grid = []
+        # Optional second grid after "--- height" (M3): the height under the main grid.
+        self.height_grid = []
         text = path.read_text(encoding="utf-8")
         lines = text.splitlines()
         if "---" not in [line.strip() for line in lines]:
@@ -302,10 +361,12 @@ class Plan:
                     raise PlanError(f"{path.name}: header line without ':' ({stripped})")
                 key, value = stripped.split(":", 1)
                 self.header[key.strip().lower()] = value.strip()
+            elif line.strip() == "--- height":
+                in_grid = "height"
             else:
                 row = line.rstrip()
                 if row:
-                    self.grid.append(row)
+                    (self.height_grid if in_grid == "height" else self.grid).append(row)
         h = self.header
         self.id = h.get("id", self.id)
         self.name = h.get("name", self.id)
@@ -349,6 +410,8 @@ class Plan:
                 raise PlanError(f"{name}: header size {expected}, grid is {actual}")
         if self.size_class and self.size_class not in SIZES:
             raise PlanError(f"{name}: class must be S, M or L")
+        if self.height_grid and (len(self.height_grid) != len(self.grid) or any(len(row) > len(self.grid[0]) for row in self.height_grid)):
+            raise PlanError(f"{name}: the height grid must have the size of the grid")
         if self.rock not in ROCK_STYLES:
             raise PlanError(f"{name}: rock must be blob or wall")
 
@@ -362,6 +425,28 @@ class Plan:
                     out_id += "_" + biome
                 result.append((out_id, biome, mirrored))
         return result
+
+
+def merge_height(plan):
+    """The main grid with the height grid laid in ('^ L &' replace the cells under them) and the
+    things standing on a plateau as (grid x, grid y, cell)."""
+    if not plan.height_grid:
+        return list(plan.grid), []
+    rows, items = [], []
+    for gy, row in enumerate(plan.grid):
+        cells = list(row)
+        for gx, h in enumerate(plan.height_grid[gy]):
+            if h in HEIGHT_CELLS:
+                c = cells[gx]
+                if c in PLATEAU_ITEMS and h == "^":
+                    items.append((gx, gy, c))
+                elif c != "." and c not in ZONE_CELLS and c != h:
+                    raise PlanError(f"{plan.path.name}: '{c}' at {(gx, gy)} under height '{h}' (on a plateau only floor or one of {''.join(sorted(PLATEAU_ITEMS))})")
+                cells[gx] = h
+            elif h not in ". ":
+                raise PlanError(f"{plan.path.name}: unknown cell '{h}' in the height grid at {(gx, gy)}")
+        rows.append("".join(cells))
+    return rows, items
 
 
 def mirrored_grid(grid):
@@ -476,6 +561,35 @@ def articulation_points(nodes):
         if children > 1:
             result.add(root)
     return result
+
+
+def abyss_contact_problem(abyss, bridges, floor, corridors):
+    """Clean abyss edges (playtest 15.10.2026, notes 3, 5 and 6: sharp, merging edges): no wall front
+    beside an abyss tile (its face would meet the abyss's own rock face), and an abyss never touches
+    another abyss or rock only at a corner (two rims pinched into one point). abyss = pit tiles with
+    bridges, floor = the floor rectangle without walls (abysses included). First problem or None
+    (RoomPlanChecks.abyss_problems checks the same on the built room)."""
+    def solid(tile):
+        return tile not in floor and tile not in corridors
+
+    def front(tile):
+        return solid(tile) and (tile[0], tile[1] + 1) in floor
+
+    for x, y in sorted(abyss):
+        if (x, y) not in bridges:
+            for side in (-1, 1):
+                if front((x + side, y)):
+                    return f"wall front beside the abyss at {(x, y)}"
+        for dx in (-1, 1):
+            for dy in (-1, 1):
+                across, a, b = (x + dx, y + dy), (x + dx, y), (x, y + dy)
+                if a in abyss or b in abyss or solid(a) or solid(b):
+                    continue
+                if across in abyss:
+                    return f"abyss tiles {(x, y)} and {across} touch only at a corner"
+                if solid(across):
+                    return f"abyss at {(x, y)} touches rock {across} only at a corner"
+    return None
 
 
 def to_rects(tiles):
@@ -608,6 +722,9 @@ WALL_ITEM_LIFT = 4
 MARKER_OBJECTIVES = {"merchant", "guard", "soul", "collapse_field", "escort_start", "crowned", "stone_guardian", "boss", "log", "bedroll", "relic"}
 # Fixed objects keep this Chebyshev distance (2 = one free tile between them).
 OBJECT_SPACING = 2
+# Floor the soul gate needs (SoulGate, 48x64 art px with its foot at the tile's middle): one tile to
+# each side, two rows above (Room._gate_clear).
+GATE_CLEARANCE = (1, 2)
 # Caves: at most one composed decoration group per this many floor tiles (playtest: fewer, larger).
 CAVE_GROUP_TILES = 28
 # Overlays at decoration groups (their border).
@@ -618,10 +735,73 @@ OVERLAY_GROUP_CHANCE = 0.55
 # large ones on three, side by side; the footprint blocks walking. Share of large ones (TESTWERT).
 GROUP_ART_DIR = ROOT / "art" / "environment" / "deco"
 GROUP_LARGE_CHANCE = 0.4
+# Group pictures left out per biome: the rubble of the crypt and the shadow realm (deco_group_<biome>_3)
+# reads as a dark puddle next to the rooms' water (playtest 15.10.2026, note 13 "the water looks so
+# different") until it is redrawn as stones (briefing in the G1 report).
+GROUP_ART_SKIP = {"crypt": {"group_3"}, "shadow_realm": {"group_3"}}
 
 
 def has_group_art(biome):
     return all((GROUP_ART_DIR / f"deco_group_{biome}_{n}.png").exists() for n in (1, 2, 3))
+
+
+# A column of a group picture belongs to its solid part when this many art px of it are opaque
+# (stones, pillars, crates); lower bits (candles, bones, puddles) stay walkable (playtest 15.10.2026,
+# notes 22/24: "weird hitbox"). TESTWERT
+GROUP_SOLID_MIN = 9
+# Bug report 23.10.2026 #9a693e5f ("Hier ist eine Hitbox wo man nicht durchkommt"): a run of columns
+# below GROUP_SOLID_MIN at least this many art px wide inside a group picture (the gap between a
+# mushroom bed and a stone) stays open, a figure (body 9 art px wide) walks through it. TESTWERT
+GROUP_GAP_MIN = 12
+_spans = {}
+
+
+def _group_columns(item, biome):
+    """(width, sorted solid columns) of a group picture, None without the picture."""
+    key = (item, biome)
+    if key in _spans:
+        return _spans[key]
+    if item.startswith("group_large_"):
+        name = item.replace("group_large_", f"deco_group_large_{biome}_")
+    else:
+        name = item.replace("group_", f"deco_group_{biome}_")
+    path = GROUP_ART_DIR / f"{name}.png"
+    result = None
+    if path.exists():
+        from PIL import Image  # only needed here (the tools have Pillow)
+        image = Image.open(path).convert("RGBA")
+        width, height = image.size
+        alpha = image.getchannel("A").load()
+        solid = [x for x in range(width) if sum(1 for y in range(height) if alpha[x, y] > 0) >= GROUP_SOLID_MIN]
+        if solid:
+            result = (width, solid)
+    _spans[key] = result
+    return result
+
+
+def group_solid_span(item, biome):
+    """Solid part of a group picture along x in world px from its origin (drawn unflipped, pivot at
+    the bottom middle): the columns with at least GROUP_SOLID_MIN opaque art px. None without the
+    picture (the item's whole footprint then)."""
+    columns = _group_columns(item, biome)
+    if columns is None:
+        return None
+    width, solid = columns
+    return ((min(solid) - width / 2) * 2, (max(solid) + 1 - width / 2) * 2)
+
+
+def group_solid_gaps(item, biome):
+    """Open gaps inside the solid span of a group picture (world px from its origin, unflipped, west
+    to east): runs of at least GROUP_GAP_MIN art px without a solid column (#9a693e5f)."""
+    columns = _group_columns(item, biome)
+    if columns is None:
+        return []
+    width, solid = columns
+    gaps = []
+    for a, b in zip(solid, solid[1:]):
+        if b - a - 1 >= GROUP_GAP_MIN:
+            gaps.append(((a + 1 - width / 2) * 2, (b - width / 2) * 2))
+    return gaps
 
 
 # Composed decoration groups (the fallback from delivered parts where a biome has no group art):
@@ -686,7 +866,13 @@ class Room:
         self.biome = biome
         self.mirrored = mirrored
         self.name = f"{plan.path.relative_to(PLANS).as_posix()} -> {out_id}"
-        grid = mirrored_grid(plan.grid) if mirrored else list(plan.grid)
+        grid, height_items = merge_height(plan)
+        if mirrored:
+            grid = mirrored_grid(grid)
+            height_items = [(len(grid[0]) - 1 - gx, gy, c) for gx, gy, c in height_items]
+        # Things on a plateau surface: (cell, room tile); floor sources follow the biome.
+        own = BIOME_STYLE[biome]["source"]
+        self.plateau_items = sorted((own if c in "Gpiv" else c, (gx - 2, gy - 3)) for gx, gy, c in height_items)
         self.grid = biome_grid(grid, biome)
         self.rng = random.Random(zlib.crc32(out_id.encode()))
         self.seed = zlib.crc32(out_id.encode()) % 997 + 1
@@ -717,7 +903,12 @@ class Room:
         self.notes = []
         # Floor in front of every cracked wall ('q'): where players stand to blow it open (kept free).
         self.secret_approaches = []
+        # Plateau tiles holding something solid (chests, sources, lights on the height grid, M3/M3b).
+        self.plateau_blocked = set()
+        self.cliffs, self.surface = set(), set()
+        self.plateau_share = 0.0
         self._read_grid()
+        self._derive_height()
 
     def fail(self, message):
         raise PlanError(f"{self.name}: {message}")
@@ -803,7 +994,7 @@ class Room:
         elif c in ZONE_CELLS:
             self.zones[tile] = ZONE_CELLS[c]
         elif c in HEIGHT_CELLS:
-            # Prepared for M3: rock until plateaus, ladders and stairs are walkable.
+            # Height (M3): rock for every floor rule of the ground level (RoomTiles wall mass).
             self.walls.add(tile)
             self.height[HEIGHT_CELLS[c]].add(tile)
         elif c == ".":
@@ -861,9 +1052,12 @@ class Room:
     def build(self):
         self._check_walls()
         self._check_fixtures()
+        self._reserve_height_feet()
         self._place_items()
+        self._place_plateau_items()
         self._check_doors()
         self._add_auto_doors()
+        self._check_height()
         if self.plan.auto_deco:
             self._add_auto_groups()
         self._check_layout()
@@ -906,7 +1100,9 @@ class Room:
                 self.sources.append(dict(kind=WALL_SOURCES[c], tile=tile, floor_tile=below, wall_side=NORTH))
                 self._occupy([below], "source")
             elif c == "T":
-                self.props.append(dict(scene="torch", name="Torch", pos=(x * T, y * T), group=None))
+                # The fixture stays (no cracked wall there), the torch only away from the doors.
+                if not (y == -1 and abs(x - self.north[0]) < DOOR_TORCH_CLEARANCE):
+                    self.props.append(dict(scene="torch", name="Torch", pos=(x * T, y * T), group=None))
             elif c == "n" and self.plan.rock == "blob" and GROUP_ART_DIR.joinpath("../tiles/wall_niche_soft.png").exists():
                 self.props.append(dict(deco="wall_niche_soft", name="Niche", pos=(x * T + T / 2, (y + 1) * T - WALL_ITEM_LIFT), group=None))
             elif c == "n":
@@ -915,9 +1111,6 @@ class Room:
             for tile, c in self.fixtures.items():
                 if tile[1] == -1 and abs(tile[0] - x) <= DOOR_FIXTURE_CLEARANCE:
                     self.fail(f"'{c}' at {tile} right beside the north door at column {x}")
-            for tile, c in self.fixtures.items():
-                if c == "T" and tile[1] == -1 and x == self.north[0] and abs(tile[0] - x) < DOOR_TORCH_CLEARANCE:
-                    self.fail(f"torch at {tile} within {DOOR_TORCH_CLEARANCE - 1} columns of the exit door (it brings its own, D1)")
 
     def _occupy(self, tiles, what):
         for tile in tiles:
@@ -1070,7 +1263,8 @@ class Room:
 
     def _rect_on_ground(self, item, rect):
         """Floor decals lie fully on plain floor; standing things stand with their foot on it."""
-        ground = self.walk_floor() - self.pits - self.bridges
+        # Things on a plateau stand on its surface (M3).
+        ground = (self.walk_floor() - self.pits - self.bridges) | self.surface
         layer = ITEM_LAYER.get(item, "standing")
         if layer == "wall":
             return self._rect_on_front(rect)
@@ -1156,7 +1350,10 @@ class Room:
             beside = (x0 + abs(iy) * a, y0 + abs(ix) * a)
             if beside not in walk:
                 return f"rock at {beside} right beside the door"
+        height = self.height_tiles()
         for tile in self.lane(side, place, DOOR_LANE_ROWS):
+            if tile in height or (tile[0], tile[1] - 1) in self.height["ladder"] | self.height["stairs"]:
+                return f"plateau or the foot of its stairs at {tile} in the door lane"
             if tile in self.pits:
                 return f"abyss at {tile} in the door lane"
             if strict and tile in self.occupied and tile not in self.soft:
@@ -1181,6 +1378,9 @@ class Room:
             rows = [y for y in range(h) if not self._door_ok(side, y)]
             if rows:
                 places.append(min(rows, key=lambda y: (abs(y - (h - 1) / 2), -y)))
+            else:
+                # Every combat room may be entered from the side (ExitRules, test_exit_rules).
+                self.fail(f"no place for a {'west' if side == WEST else 'east'} door (a plateau or rock in every lane)")
         options = [x for x in range(1, w - 1) if not self._door_ok(NORTH, x)
                    and all(abs(x - f[0]) > DOOR_FIXTURE_CLEARANCE for f in self.fixtures if f[1] == -1)
                    and all(abs(x - f[0]) >= SECRET_DOOR_DISTANCE for f, c in self.fixtures.items() if c == "q" and f[1] == -1)]
@@ -1284,9 +1484,10 @@ class Room:
                     continue
                 if any(k and chebyshev(t, k) <= 1 for t in row for k in keep):
                     continue
-                if not self._keeps_ways(row):
+                if not self._keeps_ways(row) or not self._keeps_local_ways(row):
                     continue
                 names = [f"group_large_{n}" for n in (1, 2)] if length == 3 else [f"group_{n}" for n in (1, 2, 3)]
+                names = [n for n in names if n not in GROUP_ART_SKIP.get(self.biome, ())]
                 fresh = [n for n in names if n not in used] or names
                 item = fresh[self.rng.randrange(len(fresh))]
                 flip = self.rng.random() < 0.5
@@ -1296,8 +1497,21 @@ class Room:
                     continue
                 if not self._rect_on_ground(item, rect):
                     continue
-                self._add_prop(dict(deco=item, name="Group", pos=pos, blocked=list(row), flip=flip, group=f"auto{tile}"))
-                self.blocked.update(row)
+                # Only the tiles under the picture's solid part block (and lose their navigation).
+                span = group_solid_span(item, self.biome)
+                blocked = list(row)
+                if span is not None:
+                    a, b = (-span[1], -span[0]) if flip else span
+                    a, b = pos[0] + a, pos[0] + b
+                    blocked = [t for t in row if min(b, (t[0] + 1) * T) - max(a, t[0] * T) >= T / 3]
+                    if not blocked:
+                        blocked = [min(row, key=lambda t: abs((t[0] + 0.5) * T - (a + b) / 2))]
+                prop = dict(deco=item, name="Group", pos=pos, blocked=blocked, flip=flip, group=f"auto{tile}")
+                if span is not None:
+                    prop["solid_span"] = span
+                    prop["solid_gaps"] = group_solid_gaps(item, self.biome)
+                self._add_prop(prop)
+                self.blocked.update(blocked)
                 self._occupy(row, "decoration")
                 return item
         return None
@@ -1384,6 +1598,23 @@ class Room:
         reached = flood(walk, start)
         return all(t in reached for t in walk)
 
+    def _keeps_local_ways(self, extra, reach=2):
+        """Does the floor around extra (the tiles of a group) stay joined close by? Every walkable
+        4-neighbour of extra reaches the others within reach tiles around it. Bug report 22.10.2026
+        (#81959d11, "da muesste man unten lang kommen"): a group between a plateau and the rock
+        closed the short way into a bay, which was only reached by a long detour."""
+        row = set(extra)
+        walk = self.walk_floor() - self.blocked - row - {s["floor_tile"] for s in self.sources if s["wall_side"] < 0}
+        xs = [t[0] for t in row]
+        ys = [t[1] for t in row]
+        box = {(x, y) for x in range(min(xs) - reach, max(xs) + reach + 1) for y in range(min(ys) - reach, max(ys) + reach + 1)}
+        near = walk & box
+        ends = sorted({n for t in row for n in neighbours4(t) if n in near})
+        if len(ends) < 2:
+            return True
+        reached = flood(near, ends[0])
+        return all(e in reached for e in ends)
+
     def _group_centres(self):
         centres = {}
         for prop in self.props:
@@ -1441,7 +1672,7 @@ class Room:
         if normal_sources and len(normal_sources) < MIN_PLAN_SOURCES:
             self.fail(f"{len(normal_sources)} enemy sources, at least {MIN_PLAN_SOURCES} (sarcophagi not counted)")
         for o in self.objectives:
-            if o["tile"] not in walk:
+            if o["tile"] not in walk and o["tile"] not in self.surface:
                 self.fail(f"{o['kind']} at {o['tile']} not on floor")
         if self.player_start and self.player_start not in reached:
             self.fail(f"player start {self.player_start} not reachable")
@@ -1482,6 +1713,138 @@ class Room:
             tiles += self.corridor(side, place)
         return tiles
 
+    # --- height (M3) ---
+
+    def height_tiles(self):
+        return self.height["plateau"] | self.height["ladder"] | self.height["stairs"]
+
+    def _derive_height(self):
+        """Cliffs (plateau tiles with floor right below), surface (the rest), edges (HeightLayout)."""
+        ground = self.floor_tiles()
+        self.cliffs = {t for t in self.height["plateau"] if (t[0], t[1] + 1) in ground}
+        self.surface = self.height["plateau"] - self.cliffs
+
+    def _reserve_height_feet(self):
+        """The floor right below stairs and ladders stays free (the way up)."""
+        for x, y in sorted(self.height["ladder"] | self.height["stairs"]):
+            foot = (x, y + 1)
+            if foot in self.occupied:
+                continue
+            self.occupied[foot] = "foot of the stairs" if (x, y) in self.height["stairs"] else "foot of the ladder"
+            self.soft.add(foot)
+
+    def _place_plateau_items(self):
+        """Chests, sources, guards and mode objects on a plateau surface (M3/M3b, D-189)."""
+        style = BIOME_STYLE[self.biome]
+        ground = self.floor_tiles()
+        for c, tile in self.plateau_items:
+            if tile not in self.surface:
+                self.fail(f"'{c}' at {tile} on the height grid is not on a plateau surface")
+            if c in PLATEAU_BACK_ITEMS and any((tile[0] + dx, tile[1] + dy) in ground for dx in (-1, 0, 1) for dy in (-1, 0, 1)):
+                self.fail(f"'{c}' at {tile} at the edge of its plateau: players on the ground beside it would reach it")
+            if c == "c":
+                self._occupy([tile], "chest on the plateau")
+                self.plateau_blocked.add(tile)
+                self._add_prop(dict(scene="chest", name="Chest", pos=base(tile), group=f"c{tile}", plateau=True))
+            elif c in FLOOR_SOURCES:
+                self.sources.append(dict(kind=FLOOR_SOURCES[c], tile=tile, floor_tile=tile, wall_side=-1, plateau=True))
+                self._occupy([tile], "source on the plateau")
+                self.plateau_blocked.add(tile)
+            else:
+                self._place_objective(c, tile, [tile], style)
+                if c in SOLID_OBJECTIVES:
+                    self.plateau_blocked.add(tile)
+
+    def height_components(self):
+        left = set(self.height_tiles())
+        groups = []
+        for start in sorted(left):
+            if start not in left:
+                continue
+            group, queue = set(), [start]
+            left.discard(start)
+            while queue:
+                tile = queue.pop()
+                group.add(tile)
+                for n in neighbours4(tile):
+                    if n in left:
+                        left.discard(n)
+                        queue.append(n)
+            groups.append(group)
+        return groups
+
+    def _check_height(self):
+        height = self.height_tiles()
+        if not height:
+            return
+        ground = self.floor_tiles()
+        connectors = self.height["ladder"] | self.height["stairs"]
+        for x, y in sorted(height):
+            below = (x, y + 1)
+            if below in ground and (below in self.pits or below in self.water):
+                self.fail(f"height tile {(x, y)} right above an abyss or water")
+        for x, y in sorted(connectors):
+            what = "ladder" if (x, y) in self.height["ladder"] else "stairs"
+            below = (x, y + 1)
+            if below not in ground or below in self.pits or below in self.water:
+                self.fail(f"{what} at {(x, y)} has no plain floor below it")
+            if (x, y - 1) not in self.surface:
+                self.fail(f"{what} at {(x, y)} has no plateau surface above it")
+            if below in self.blocked or (below in self.occupied and below not in self.soft):
+                self.fail(f"{what} at {(x, y)}: {self.occupied.get(below, 'something solid')} on its foot")
+        for x, y in sorted(self.cliffs):
+            if (x, y - 1) not in self.surface and (x, y - 1) not in self.cliffs:
+                self.fail(f"cliff at {(x, y)} without a plateau surface above it (a plateau needs two rows)")
+        # A free-standing rock block glued to the side or the foot of a plateau reads as a lower step
+        # of it that nobody can walk on (bug report 22.10.2026 #35292dbf, "warum ist das da dran
+        # generiert"): blocks keep a gap to the height; the outline may hold a plateau.
+        for tile in sorted(self.rock_blocks_beside_height()):
+            self.fail(f"rock block at {tile} right beside a plateau (leave floor between them)")
+        # Right behind a north edge a solid thing stands on the rim line and seems to float (bug report
+        # 22.10.2026 #2d4a4686, "Truhe fliegt irgendwie").
+        behind = self.behind_height()
+        for prop in self.props:
+            solid = prop.get("scene") == "chest" or prop.get("blocked")
+            if solid and prop_tile(prop) in behind:
+                self.fail(f"{prop.get('name', 'prop')} at {prop_tile(prop)} right behind the north edge of a plateau")
+        for tile in sorted(behind & self.blocked):
+            self.fail(f"{self.occupied.get(tile, 'something solid')} at {tile} right behind the north edge of a plateau")
+        # Half-height platforms stand free in the room (D-205): floor all round, never at a wall.
+        for tile, rock in self.rock_near_height():
+            self.fail(f"height tile {tile} with rock at {rock} (keep {PLATEAU_WALL_GAP} tile of floor to every wall, D-205)")
+        for side, place in self.door_slots():
+            for tile in self.corridor(side, place) + self.lane(side, place, DOOR_LANE_ROWS):
+                if tile in height or (tile[0], tile[1] - 1) in connectors:
+                    self.fail(f"plateau or the foot of its stairs in the lane of door {('N', 'E', 'S', 'W')[side]}{place}")
+        groups = self.height_components()
+        for group in groups:
+            starts = sorted(group & connectors)
+            surface = group & self.surface
+            if len(surface) < MIN_PLATEAU_SURFACE:
+                self.fail(f"plateau at {min(group)} with {len(surface)} surface tiles (at least {MIN_PLATEAU_SURFACE})")
+            if not starts:
+                self.fail(f"plateau at {min(group)} has neither stairs nor a ladder")
+            open_tiles = (surface | (group & connectors)) - self.plateau_blocked
+            reached = set()
+            for start in starts:
+                reached |= flood(open_tiles, start)
+            missing = sorted(surface - reached - self.plateau_blocked)
+            if missing:
+                self.fail(f"plateau surface {missing[:4]} not reached from its stairs or ladder")
+            # Enemies come out on it or go up to it: only over stairs (D-189).
+            if not group & self.height["stairs"]:
+                for c, tile in self.plateau_items:
+                    if c in PLATEAU_STAIRS_ITEMS and tile in group:
+                        self.fail(f"'{c}' at {tile} on a plateau without stairs (enemies use stairs only)")
+        if self.cave and self.plan.role == "combat":
+            if len(groups) > MAX_PLATEAUS:
+                self.fail(f"{len(groups)} plateaus (at most {MAX_PLATEAUS})")
+            floor = len(self.walk_floor() - self.water) + len(height)
+            share = len(height) / floor
+            if not PLATEAU_SHARE[0] <= share <= PLATEAU_SHARE[1]:
+                self.fail(f"plateaus cover {share:.0%} of the floor ({int(PLATEAU_SHARE[0] * 100)}-{int(PLATEAU_SHARE[1] * 100)} %)")
+        self.plateau_share = len(height) / (len(self.walk_floor() - self.water) + len(height))
+
     # --- caves (M1) ---
 
     def solid(self, tile):
@@ -1495,6 +1858,53 @@ class Room:
         if not hasattr(self, "_corridors"):
             self._corridors = set(self._all_corridors())
         return self._corridors
+
+    def behind_height(self):
+        """Ground tiles right north of a plateau's north edge (HeightLayout.get_behind_tiles)."""
+        height = self.height_tiles()
+        ground = self.floor_tiles() - height
+        return {(x, y - 1) for x, y in self.surface if (x, y - 1) in ground}
+
+    def in_north_row(self, tile):
+        """Is tile a plateau surface tile with ground right north of it (the band lies in it)?"""
+        return tile in self.surface and (tile[0], tile[1] - 1) in self.behind_height()
+
+    def rock_blocks_beside_height(self):
+        """Tiles of free-standing rock blocks (rock not joined to the outline without the height)
+        right west, east or south of a height tile."""
+        height = self.height_tiles()
+        rock = set(self.walls) - height
+        w, h = self.size
+        seen = {t for t in rock if t[0] in (0, w - 1) or t[1] in (0, h - 1)}
+        queue = deque(seen)
+        while queue:
+            tile = queue.popleft()
+            for n in neighbours4(tile):
+                if n in rock and n not in seen:
+                    seen.add(n)
+                    queue.append(n)
+        blocks = rock - seen
+        found = set()
+        for x, y in height:
+            for n in ((x - 1, y), (x + 1, y), (x, y + 1)):
+                if n in blocks:
+                    found.add(n)
+        return found
+
+    def rock_near_height(self):
+        """(height tile, rock tile) pairs closer than PLATEAU_WALL_GAP tiles of floor (Chebyshev,
+        rock = wall, block or anything outside the floor but door corridors), sorted; one per
+        height tile."""
+        height = self.height_tiles()
+        found = []
+        reach = PLATEAU_WALL_GAP
+        for tile in sorted(height):
+            near = sorted((tile[0] + dx, tile[1] + dy) for dx in range(-reach, reach + 1) for dy in range(-reach, reach + 1))
+            for other in near:
+                if other not in height and self.solid(other):
+                    found.append((tile, other))
+                    break
+        return found
 
     def outline_rock(self):
         """Rock tiles inside the floor rectangle joined to the ring (the outline), as opposed to
@@ -1769,9 +2179,12 @@ class Room:
                     self.fail(f"{item} at {prop_tile(prop)} does not hang fully on a wall front (it would reach into the floor)")
                 else:
                     self.fail(f"{item} at {prop_tile(prop)} reaches off the floor (abyss, rock or bridge)")
-        for marker in [s["floor_tile"] for s in self.sources] + [o["tile"] for o in self.objectives] + list(self.spawns):
-            if marker not in ground:
+        for marker in [s["floor_tile"] for s in self.sources] + [o["tile"] for o in self.objectives]:
+            if marker not in ground and marker not in self.surface:
                 self.fail(f"marker at {marker} not on walkable floor")
+        for marker in self.spawns:
+            if marker not in ground:
+                self.fail(f"spawn marker at {marker} not on walkable ground")
 
     def _check_gaps(self):
         """Between two solid or unwalkable things (rock, wall, abyss, the room's edge) lies either
@@ -1785,16 +2198,26 @@ class Room:
                 return False
             return tile not in floor or (tile in self.pits and tile not in self.bridges)
 
+        # The floor ring around a half-height plateau may be one tile wide (D-205: "mindestens 1
+        # Kachel Abstand"): a low platform beside a way reads as a step, not as a second wall.
+        height = self.height_tiles()
+
+        def slot(a, b):
+            return blocked(a) and blocked(b) and a not in height and b not in height
+
         for tile in sorted(self.walk_floor() - self.bridges):
             x, y = tile
-            if blocked((x - 1, y)) and blocked((x + 1, y)):
+            if slot((x - 1, y), (x + 1, y)):
                 self.fail(f"one-tile slot at {tile} (solid west and east)")
-            if blocked((x, y - 1)) and blocked((x, y + 1)):
+            if slot((x, y - 1), (x, y + 1)):
                 self.fail(f"one-tile slot at {tile} (solid north and south)")
         for x, y in sorted(self.pits):
             above = (x, y - 1)
             if above not in floor and above not in corridors:
                 self.fail(f"wall front right above the abyss at {(x, y)}")
+        problem = abyss_contact_problem(self.pits, self.bridges, floor, corridors)
+        if problem:
+            self.fail(problem)
 
     # --- markers ---
 
@@ -1849,6 +2272,13 @@ class Room:
             self.fail(f"needs exactly {BASE_SPAWNS} spawn markers, found room for {len(seeds)}")
         self.spawns = seeds
 
+    def _gate_clear(self, tile):
+        """Has the soul gate on tile room to stand (bug report 23.10.2026 #b28a0f5e, "so nah an der Wand
+        und überlappt"): its picture is 1.5 tiles wide and 2 tall with its foot at the tile's middle,
+        so floor on the tile, beside it and on the two rows above."""
+        floor = self.walk_floor()
+        return all((tile[0] + dx, tile[1] + dy) in floor for dx in range(-GATE_CLEARANCE[0], GATE_CLEARANCE[0] + 1) for dy in range(-GATE_CLEARANCE[1], 1))
+
     def _place_anchors(self):
         w, h = self.size
         free = sorted(self.walk_floor() - self.blocked - set(self.occupied) - self.bridges)
@@ -1875,7 +2305,13 @@ class Room:
             content = first(["soul_flame", "boss"])
         if content is None:
             content = nearest((w / 2, h / 2))
-        portal = first(["exit_portal"]) or nearest((w * 0.75, 2.5))
+        portal = first(["exit_portal"])
+        if portal is not None and not self._gate_clear(portal):
+            self.fail(f"the soul gate at {portal} needs floor on the {GATE_CLEARANCE} tiles around and above it (#b28a0f5e)")
+        if portal is None:
+            clear = [t for t in free if self._gate_clear(t)]
+            target = (w * 0.75, 2.5)
+            portal = min(clear, key=lambda t: ((t[0] + 0.5 - target[0]) ** 2 + (t[1] + 0.5 - target[1]) ** 2, t[1], t[0])) if clear else nearest(target)
         self.content = content
         self.portal = portal
         if self.player_start is None:
@@ -2052,6 +2488,8 @@ def write_scene(room, rel_path):
         text += '\n[node name="Objectives" type="Node2D" parent="."]\n'
     for i, s in enumerate(room.sources):
         pos = centre(s["tile"])
+        if s.get("plateau") and room.in_north_row(s["tile"]):
+            pos = (pos[0], pos[1] + PLATEAU_NORTH_SOURCE_SHIFT)
         text += f'\n[node name="Source{i + 1}" type="Marker2D" parent="Sources"]\nposition = {vec2(*pos)}\n'
         text += f'metadata/source_kind = &"{s["kind"]}"\nmetadata/tile = Vector2i({s["tile"][0]}, {s["tile"][1]})\n'
         text += f'metadata/floor_tile = Vector2i({s["floor_tile"][0]}, {s["floor_tile"][1]})\nmetadata/wall_side = {s["wall_side"]}\n'
@@ -2093,6 +2531,10 @@ def write_scene(room, rel_path):
                 text += f"tint = {color(p['tint'])}\n"
             if p.get("blocked"):
                 text += f"blocked_tiles = {vec2i_list(p['blocked'])}\n"
+            if p.get("solid_span"):
+                text += f"solid_span = {vec2(*p['solid_span'])}\n"
+            if p.get("solid_gaps"):
+                text += f"solid_gaps = PackedVector2Array({', '.join(fmt(v) for gap in p['solid_gaps'] for v in gap)})\n"
             if "still" in p:
                 text += f"still_frame = {p['still']}\n"
             if p["deco"] == "puddle" or p["deco"].startswith("group_") or p["deco"] == "wall_niche_soft":
