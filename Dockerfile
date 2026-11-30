@@ -100,7 +100,7 @@ RUN set -eu; \
 	ls -la /out /out/fonts
 
 # ---------------------------------------------------------------------------------------------
-FROM docker.io/library/alpine:3.22 AS runtime
+FROM docker.io/library/alpine:3.24 AS runtime
 RUN apk add --no-cache nginx nginx-mod-http-brotli
 COPY deploy/web/nginx.conf /etc/nginx/nginx.conf
 COPY --from=export /nginx/soulwick-env.conf /etc/nginx/soulwick-env.conf
